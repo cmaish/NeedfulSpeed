@@ -1018,9 +1018,11 @@ async function boot() {
   if (params.has('go')) startRace();
   if (params.has('laps')) laps = clamp(+params.get('laps') || 3, 1, 9);
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !params.has('nosw')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support unavailable */ });
-  }
+  try {
+    if (!window.NS_NO_SW && !params.has('nosw') && location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support unavailable */ });
+    }
+  } catch { /* sandboxed frames may refuse service workers entirely */ }
 }
 
 // expose a tiny handle for debugging / automated checks
