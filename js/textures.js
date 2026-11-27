@@ -30,12 +30,15 @@ function speckle(ctx, w, h, n, colors, rmin, rmax, seed = 7) {
 }
 
 // Road surface. u = across the road, v = along it (repeats).
-export function roadTexture() {
+export function roadTexture(o = {}) {
+  const base = o.base || '#565e70';
+  const fine = o.fine || ['#535a6b', '#5b6375', '#51586a', '#5f6779'];
+  const coarse = o.coarse || ['#6b7386', '#4b5163'];
   const [c, g] = canvas(512, 1024);
-  g.fillStyle = '#565e70';
+  g.fillStyle = base;
   g.fillRect(0, 0, 512, 1024);
-  speckle(g, 512, 1024, 16000, ['#535a6b', '#5b6375', '#51586a', '#5f6779'], 1, 2.5, 3);
-  speckle(g, 512, 1024, 1500, ['#6b7386', '#4b5163'], 2, 4, 9);
+  speckle(g, 512, 1024, 16000, fine, 1, 2.5, 3);
+  speckle(g, 512, 1024, o.coarseN || 1500, coarse, 2, o.coarseSize || 4, 9);
   // soft darker driving lanes
   const grd = g.createLinearGradient(0, 0, 512, 0);
   grd.addColorStop(0, 'rgba(0,0,0,0.10)');
@@ -44,28 +47,27 @@ export function roadTexture() {
   grd.addColorStop(1, 'rgba(0,0,0,0.10)');
   g.fillStyle = grd; g.fillRect(0, 0, 512, 1024);
   // white edge lines
-  g.fillStyle = '#f4f6ff';
+  g.fillStyle = o.edge || '#f4f6ff';
   g.fillRect(14, 0, 14, 1024);
   g.fillRect(512 - 28, 0, 14, 1024);
-  // yellow dashed centre line
-  g.fillStyle = '#ffd23f';
+  // dashed centre line
+  g.fillStyle = o.dash || '#ffd23f';
   g.fillRect(256 - 8, 80, 16, 380);
   g.fillRect(256 - 8, 80 + 512, 16, 380);
   const t = toTex(c, { repeat: true });
   return t;
 }
 
-export function curbTexture() {
+export function curbTexture(a = '#ff3b4e', b = '#ffffff') {
   const [c, g] = canvas(64, 128);
-  g.fillStyle = '#ff3b4e'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#ffffff'; g.fillRect(0, 64, 64, 64);
+  g.fillStyle = a; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = b; g.fillRect(0, 64, 64, 64);
   return toTex(c, { repeat: true });
 }
 
 // Candy stripes for the inflatable bumpers.
-export function bumperTexture() {
+export function bumperTexture(cols = ['#ff4d6d', '#ffffff', '#ffb627', '#ffffff', '#3ec1ff', '#ffffff', '#7bd35a', '#ffffff']) {
   const [c, g] = canvas(512, 32);
-  const cols = ['#ff4d6d', '#ffffff', '#ffb627', '#ffffff', '#3ec1ff', '#ffffff', '#7bd35a', '#ffffff'];
   const w = 512 / cols.length;
   cols.forEach((col, i) => { g.fillStyle = col; g.fillRect(i * w, 0, w + 1, 32); });
   return toTex(c, { repeat: true });
@@ -191,4 +193,52 @@ export function outlinedText(g, text, x, y, size, fill, stroke = '#1d1d3a', lw =
   g.lineJoin = 'round';
   g.lineWidth = lw; g.strokeStyle = stroke; g.strokeText(text, x, y);
   g.fillStyle = fill; g.fillText(text, x, y);
+}
+
+// Soft round blob used for contact shadows under the cars.
+export function blobTexture() {
+  const [c, g] = canvas(128, 128);
+  const grd = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grd.addColorStop(0, 'rgba(0,0,0,0.85)');
+  grd.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  return toTex(c, { srgb: false, aniso: false });
+}
+
+// Round soft dot for snowflakes.
+export function dotTexture() {
+  const [c, g] = canvas(64, 64);
+  const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.5, 'rgba(255,255,255,0.8)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  return toTex(c, { aniso: false });
+}
+
+// Gift wrap for the power-up boxes (tinted per box): polka dots and a big "?".
+export function giftTexture() {
+  const [c, g] = canvas(128, 128);
+  g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 12; i++) { g.beginPath(); g.arc((i * 37 + 10) % 128, (i * 53 + 20) % 128, 7, 0, Math.PI * 2); g.fill(); }
+  g.font = '700 70px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = '#ffffff'; g.strokeText('?', 64, 68);
+  g.fillStyle = '#3a2a5a'; g.fillText('?', 64, 68);
+  return toTex(c);
+}
+
+// Letter atlas for toy blocks: 4 x 2 tiles, white with a grey glyph (tinted per block).
+export function blockAtlas() {
+  const [c, g] = canvas(512, 256);
+  const glyphs = ['A', 'B', 'C', '1', '2', '3', '\u2605', '\u2665'];
+  glyphs.forEach((ch, i) => {
+    const x = (i % 4) * 128, y = Math.floor(i / 4) * 128;
+    g.fillStyle = '#ffffff'; g.fillRect(x, y, 128, 128);
+    g.strokeStyle = '#d0d0d0'; g.lineWidth = 10; roundRect(g, x + 10, y + 10, 108, 108, 18); g.stroke();
+    g.font = '700 80px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#7a7a7a'; g.fillText(ch, x + 64, y + 70);
+  });
+  return toTex(c);
 }

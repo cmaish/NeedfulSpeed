@@ -143,13 +143,31 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
 #toast span.anim { animation: toastPop 1.4s cubic-bezier(.2,1.5,.4,1) forwards; }
 @keyframes toastPop { 0% { transform: translateY(1em) scale(0.3); opacity: 0; } 18% { transform: translateY(0) scale(1.1); opacity: 1; } 30% { transform: scale(1); } 80% { opacity: 1; } 100% { transform: translateY(-0.8em) scale(0.9); opacity: 0; } }
 
-/* finish */
-#finish { background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.0), rgba(30,10,80,0.35)); }
-#finish .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; animation: popIn 0.6s cubic-bezier(.2,1.6,.4,1); width: min(92vw, 800px); }
-#finish .trophy { font-size: clamp(80px, 30vmin, 260px); line-height: 1; filter: drop-shadow(0 1vmin 0 rgba(0,0,0,0.2)); animation: bounce 0.7s ease-in-out infinite alternate; }
-#finish h2 { margin: 0.1em 0 0; font-size: clamp(40px, 12vmin, 120px); color: var(--yellow); -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); }
-#finish .stars { font-size: clamp(22px, 5.5vmin, 50px); color: #fff; text-shadow: 0 0.08em 0 rgba(0,0,0,0.35); margin: 0.2em 0 0.6em; }
-#finish .row { display: flex; gap: 3vmin; justify-content: center; flex-wrap: wrap; }
+/* finish / podium */
+#finish .top { position: absolute; top: calc(2.5vh + var(--safe-t)); left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 2vmin; animation: popIn 0.6s cubic-bezier(.2,1.6,.4,1); }
+#finish .trophy { font-size: clamp(48px, 13vmin, 130px); line-height: 1; filter: drop-shadow(0 1vmin 0 rgba(0,0,0,0.2)); animation: bounce 0.7s ease-in-out infinite alternate; }
+#finish h2 { margin: 0; font-size: clamp(36px, 10.5vmin, 110px); color: var(--yellow); -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); white-space: nowrap; }
+#finish .stars { position: absolute; top: calc(2.5vh + clamp(48px, 13vmin, 130px) + 1vh + var(--safe-t)); left: 0; right: 0; text-align: center; font-size: clamp(20px, 5vmin, 46px); color: #fff; -webkit-text-stroke: 0.06em var(--ink); paint-order: stroke fill; }
+#finish .row { position: absolute; bottom: calc(4vh + var(--safe-b)); left: 0; right: 0; display: flex; gap: 3vmin; justify-content: center; flex-wrap: wrap; padding: 0 3vmin; }
+[hidden] { display: none !important; }
+
+/* world picker */
+#worlds .title { position: absolute; top: calc(4vh + var(--safe-t)); left: 0; right: 0; text-align: center; font-size: clamp(30px, 8vmin, 84px); font-weight: 700; color: #fff; -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); }
+#worldCards { position: absolute; left: calc(4vmin + var(--safe-l)); right: calc(4vmin + var(--safe-r)); top: calc(4vh + clamp(30px, 8vmin, 84px) * 1.5 + var(--safe-t)); bottom: calc(6vh + var(--safe-b)); display: flex; gap: 3vmin; justify-content: center; align-items: stretch; }
+#worldCards button { flex: 1 1 0; max-width: 360px; border-radius: 4vmin; background: var(--card); color: #fff; font-size: clamp(20px, 4.6vmin, 42px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; box-shadow: 0 1.2vmin 0 rgba(0,0,0,0.18), 0 2vmin 4vmin rgba(0,0,0,0.25); outline: 0.9vmin solid rgba(255,255,255,0.85); outline-offset: -1.4vmin; transition: transform 0.12s; }
+#worldCards button:active { transform: scale(0.96); }
+#worldCards button.sel { outline-color: var(--yellow); }
+#worldCards .em { font-size: clamp(56px, 17vmin, 160px); line-height: 1; filter: drop-shadow(0 1vmin 0 rgba(0,0,0,0.2)); animation: bounce 0.9s ease-in-out infinite alternate; }
+#worldCards button:nth-child(2) .em { animation-delay: 0.3s; }
+#worldCards button:nth-child(3) .em { animation-delay: 0.6s; }
+#worldCards .nm { -webkit-text-stroke: 0.08em var(--ink); paint-order: stroke fill; text-shadow: 0 0.08em 0 var(--ink); }
+#worldsBack { position: absolute; top: calc(3vmin + var(--safe-t)); left: calc(3vmin + var(--safe-l)); }
+@media (orientation: portrait) { #worldCards { flex-direction: column; } #worldCards button { max-width: none; flex-direction: row; gap: 4vmin; } }
+
+/* power-up badge */
+#power { position: absolute; top: calc(15vmin + var(--safe-t)); left: 50%; transform: translateX(-50%); font-size: clamp(24px, 6vmin, 52px); flex-direction: column; gap: 0.12em; padding: 0.15em 0.6em 0.25em; animation: popIn 0.4s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
+#power small { font-size: 0.42em; letter-spacing: 0.04em; color: var(--purple); }
+#powerBar { display: block; width: 3.4em; height: 0.16em; border-radius: 99px; background: linear-gradient(90deg, #ff4f7b, #ffd23f, #4fd65a, #3fb8ff); transform-origin: left center; }
 
 @media (max-width: 1000px) { #select .name { top: calc(max(3vh, 54px) + var(--safe-t)); font-size: clamp(30px, 8.5vmin, 90px); } }
 @media (orientation: portrait) and (max-width: 600px) {
@@ -196,6 +214,7 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
     <div class="laps clickable"><b>Laps</b><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button><button data-l="5">5</button></div>
     <button class="btn yellow round mini" id="musicBtn2" title="Music on/off">🎵</button>
     <button class="btn blue round mini" id="voiceBtn" title="Voice on/off">🗣️</button>
+    <button class="btn purple round mini" id="fxBtn" title="Sparkle effects on/off">✨</button>
   </div>
 </div>
 
@@ -206,6 +225,7 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
     <div class="pill" id="starCount">⭐ 0</div>
   </div>
   <div id="progress"><span class="flag">🏁</span></div>
+  <div class="pill" id="power" hidden><span><span id="powerIcon">🎈</span> <small id="powerName">FLY!</small></span><i id="powerBar"></i></div>
   <button id="home" aria-label="Hold for menu">🏠<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>
   <div id="holdHint">Hold to go back</div>
   <button class="btn round mini" id="muteBtnHud">🎵</button>
@@ -219,19 +239,23 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
 <div id="toast"><span></span></div>
 
 <div id="finish" class="screen">
-  <div class="card">
-    <div class="trophy" id="trophy">🏆</div>
-    <h2 id="finishText">YOU WIN!</h2>
-    <div class="stars" id="finishStars">⭐ × 0</div>
-    <div class="row">
-      <button class="btn pink" id="againBtn">🔁 Again!</button>
-      <button class="btn blue" id="carsBtn">🚗 Cars</button>
-    </div>
+  <div class="top"><span class="trophy" id="trophy">🏆</span><h2 id="finishText">YOU WIN!</h2></div>
+  <div class="stars" id="finishStars">⭐ × 0</div>
+  <div class="row">
+    <button class="btn pink" id="againBtn">🔁 Again!</button>
+    <button class="btn blue" id="carsBtn">🚗 Cars</button>
+    <button class="btn yellow" id="worldsBtn">🗺️ Worlds</button>
   </div>
 </div>
 
+<div id="worlds" class="screen">
+  <button class="btn yellow round mini" id="worldsBack" aria-label="Back to cars">◀</button>
+  <div class="title">Where shall we race?</div>
+  <div id="worldCards"></div>
+</div>
+
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js" } }
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
 <script type="module" src="js/main.js"></script>
 <script>

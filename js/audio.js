@@ -198,6 +198,26 @@ export class Sound {
     for (let i = 0; i < 14; i++) this.noise({ t: t + i * 0.12 + Math.random() * 0.08, dur: 0.35, f: 1200 + Math.random() * 1800, q: 1.4, vol: 0.06 + Math.random() * 0.05, att: 0.05 });
   }
   thump() { this.tone({ type: 'sine', f: 90, f2: 40, dur: 0.15, rel: 0.05, vol: 0.3 }); }
+  // wooden toy blocks tumbling
+  clonk(n = 3) {
+    for (let i = 0; i < Math.min(n, 5); i++) {
+      const t = i * 0.07 + Math.random() * 0.03;
+      this.tone({ type: 'triangle', f: 380 + Math.random() * 260, f2: 200, t, dur: 0.05, rel: 0.08, vol: 0.22 });
+      this.noise({ t, dur: 0.07, f: 1600, q: 3, vol: 0.12 });
+    }
+  }
+  balloonPop() {
+    this.noise({ dur: 0.08, ft: 'highpass', f: 1200, vol: 0.45, att: 0.002 });
+    this.tone({ type: 'sine', f: 900, f2: 1600, dur: 0.06, rel: 0.05, vol: 0.12 });
+  }
+  kick() { this.tone({ type: 'sine', f: 160, f2: 420, dur: 0.18, rel: 0.1, vol: 0.32 }); this.noise({ dur: 0.08, ft: 'lowpass', f: 900, vol: 0.15 }); }
+  powerUp() {
+    [72, 76, 79, 84, 88, 91].forEach((n, i) => this.tone({ type: 'triangle', f: midi(n), t: i * 0.06, dur: 0.06, rel: 0.2, vol: 0.18 }));
+    this.noise({ dur: 0.5, f: 3000, f2: 7000, q: 1, vol: 0.06 });
+  }
+  giant() { this.tone({ type: 'sawtooth', f: 300, f2: 70, dur: 0.6, rel: 0.2, vol: 0.18, filter: ['lowpass', 900, 2] }); this.tone({ type: 'sine', f: 120, f2: 60, dur: 0.5, vol: 0.3 }); }
+  float() { this.tone({ type: 'sine', f: 400, f2: 1200, dur: 0.7, rel: 0.2, vol: 0.18, vib: [6, 20] }); }
+  whee() { this.tone({ type: 'triangle', f: 500, f2: 1100, f3: 700, dur: 0.6, rel: 0.1, vol: 0.12, vib: [9, 30] }); }
 
   // ---------------------------------------------------------------- engine
   setupEngine() {

@@ -24,7 +24,7 @@ export class Particles {
       life: 0, max: o.life || 1,
       s0: o.s0 ?? 0.5, s1: o.s1 ?? 1.2,
       g: o.g || 0, drag: o.drag ?? 1.5,
-      color: new THREE.Color(o.color ?? 0xffffff),
+      color: new THREE.Color(o.color ?? 0xffffff).multiplyScalar(o.glow || 1),
       rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
       wx: (Math.random() - 0.5) * 12, wy: (Math.random() - 0.5) * 12,
       stretch: o.stretch || 0,
@@ -97,7 +97,7 @@ export function makeFx(scene) {
       for (let i = 0; i < n; i++) {
         const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
         const sp = speed * (0.5 + Math.random() * 0.6);
-        sparkle.spawn({ x, y, z, vx: r * Math.cos(a) * sp, vy: u * sp + 2, vz: r * Math.sin(a) * sp, life: life * (0.7 + Math.random() * 0.6), s0: size, s1: size * 0.8, color: cols[i % cols.length], g: 6, drag: 2.2 });
+        sparkle.spawn({ x, y, z, vx: r * Math.cos(a) * sp, vy: u * sp + 2, vz: r * Math.sin(a) * sp, life: life * (0.7 + Math.random() * 0.6), s0: size, s1: size * 0.8, color: cols[i % cols.length], g: 6, drag: 2.2, glow: 2.6 });
       }
     },
     firework(x, y, z) {
@@ -106,7 +106,7 @@ export function makeFx(scene) {
       for (let i = 0; i < 60; i++) {
         const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
         const sp = 14 + Math.random() * 4;
-        sparkle.spawn({ x, y, z, vx: r * Math.cos(a) * sp, vy: u * sp, vz: r * Math.sin(a) * sp, life: 1.3 + Math.random() * 0.5, s0: 0.45, s1: 0.35, color: cols[i % cols.length], g: 5, drag: 1.6 });
+        sparkle.spawn({ x, y, z, vx: r * Math.cos(a) * sp, vy: u * sp, vz: r * Math.sin(a) * sp, life: 1.3 + Math.random() * 0.5, s0: 0.45, s1: 0.35, color: cols[i % cols.length], g: 5, drag: 1.6, glow: 4 });
       }
     },
     confettiRain(cx, cy, cz, n = 80, spread = 14) {
@@ -152,7 +152,7 @@ export class RainbowTrail {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     scene.add(this.mesh);
-    this.cols = ['#ff4b5c', '#ff9a3c', '#ffe14d', '#59d65a', '#3fb8ff', '#6b6bff', '#c86bff'].map((c) => new THREE.Color(c));
+    this.cols = ['#ff4b5c', '#ff9a3c', '#ffe14d', '#59d65a', '#3fb8ff', '#6b6bff', '#c86bff'].map((c) => new THREE.Color(c).multiplyScalar(2.2));
   }
   update(dt, active, x, y, z, ang) {
     if (active) {
@@ -180,4 +180,29 @@ export class RainbowTrail {
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
   }
+}
+
+// Dark tyre marks left on the road when cars skid or land.
+export class Skids {
+  constructor(scene, max = 600) {
+    const g = new THREE.PlaneGeometry(0.42, 1);
+    g.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#1b1a24', transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), max);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    scene.add(this.mesh);
+    this.max = max; this.i = 0;
+    this.o = new THREE.Object3D();
+  }
+  add(x, y, z, ang, len) {
+    const o = this.o;
+    o.position.set(x, y + 0.05, z); o.rotation.set(0, ang, 0); o.scale.set(1, 1, len);
+    o.updateMatrix();
+    this.mesh.setMatrixAt(this.i, o.matrix);
+    this.i = (this.i + 1) % this.max;
+    this.mesh.count = Math.min(this.max, this.mesh.count + 1);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  clear() { this.mesh.count = 0; this.i = 0; }
 }

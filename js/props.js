@@ -1,0 +1,382 @@
+// Things on the track to collect, pop, kick and knock over.
+import * as THREE from 'three';
+import * as TX from './textures.js';
+import { roundedBox, starGeo, mergeParts, part } from './geo.js';
+import { HALF_W } from './world.js';
+import { Rand, clamp } from './util.js';
+
+const o3 = new THREE.Object3D();
+const tmpC = new THREE.Color();
+
+// ------------------------------------------------------------------ stars
+export class Stars {
+  constructor(world) {
+    const track = (this.track = world.track);
+    const L = track.length;
+    const list = [];
+    const add = (s, lat, yOff = 1.4) => {
+      const p = track.pointAt(s, lat, {});
+      list.push({ s: track.wrapS(s), lat, bx: p.x, by: p.y + yOff, bz: p.z, x: p.x, y: p.y + yOff, z: p.z, got: false, pop: 0, ph: Math.random() * 6 });
+    };
+    const nearRamp = (s) => track.ramps.some((r) => { const d = track.sDelta(r.s, s); return d > -26 && d < r.len + 30; });
+    let k = 0;
+    for (let s = 24; s < L - 20; s += 32) {
+      if (nearRamp(s) || nearRamp(s + 12)) continue;
+      const pat = k++ % 4;
+      const base = [-4.2, 0, 4.2][k % 3];
+      if (pat === 0) for (let j = 0; j < 5; j++) add(s + j * 3, base);
+      else if (pat === 1) for (let j = 0; j < 6; j++) add(s + j * 2.8, Math.sin(j * 1.1) * 4.5);
+      else if (pat === 2) for (let j = 0; j < 5; j++) add(s + j * 3, -5 + j * 2.5);
+      else for (const l of [-4.5, 0, 4.5]) add(s + 4, l);
+    }
+    for (const r of track.ramps) {
+      const v = 30, vy = v * (r.h / r.len) + 4.5, g = 32;
+      for (let j = 1; j <= 6; j++) { const t = j * 0.1; add(r.s + r.len + v * t, 0, r.h + vy * t - 0.5 * g * t * t + 1.1); }
+    }
+    this.list = list;
+    this.bonus = [];
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffd21f', emissive: '#ffb300', emissiveIntensity: 1.1, metalness: 0.35, roughness: 0.25 });
+    this.mesh = new THREE.InstancedMesh(starGeo(), mat, list.length + 30);
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+    world.group.add(this.mesh);
+  }
+  reset() {
+    for (const st of this.list) { st.got = false; st.pop = 0; st.x = st.bx; st.y = st.by; st.z = st.bz; }
+    this.bonus.length = 0;
+  }
+  // a trail of stars high in the sky, for balloon flights
+  addSky(s0, count, height) {
+    this.bonus.length = 0;
+    for (let j = 0; j < count; j++) {
+      const s = this.track.wrapS(s0 + j * 6);
+      const lat = Math.sin(j * 0.7) * 3;
+      const p = this.track.pointAt(s, lat, {});
+      this.bonus.push({ s, x: p.x, y: p.y + height, z: p.z, got: false, pop: 0, ph: j, sky: true });
+    }
+  }
+  update(dt, t) {
+    let n = 0;
+    const draw = (st) => {
+      let sc = 0.75;
+      if (st.got) { st.pop = Math.min(1, st.pop + dt * 5); sc = st.pop < 1 ? 0.75 * (1 + st.pop * 0.8) * (1 - st.pop) : 0; }
+      o3.position.set(st.x, st.y + Math.sin(t * 3 + st.ph) * 0.18 + (st.got ? st.pop * 1.5 : 0), st.z);
+      o3.rotation.set(0, t * 2.5 + st.ph, 0);
+      o3.scale.setScalar(sc * (st.sky ? 1.2 : 1));
+      o3.updateMatrix();
+      this.mesh.setMatrixAt(n++, o3.matrix);
+    };
+    for (const st of this.list) draw(st);
+    for (const st of this.bonus) draw(st);
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  // pull nearby stars towards a point (star magnet power-up)
+  magnet(x, y, z, s, dt) {
+    for (const st of this.list.concat(this.bonus)) {
+      if (st.got) continue;
+      const ds = this.track.sDelta(s, st.s);
+      if (ds < -8 || ds > 30) continue;
+      const k = 1 - Math.exp(-6 * dt);
+      st.x += (x - st.x) * k; st.y += (y - st.y) * k; st.z += (z - st.z) * k;
+      st.s = s + ds * (1 - k);
+    }
+  }
+  collect(x, y, z, s, radius = 2.7) {
+    const got = [];
+    for (const st of this.list.concat(this.bonus)) {
+      if (st.got) continue;
+      const ds = this.track.sDelta(s, st.s);
+      if (ds < -6 || ds > 6) continue;
+      if ((st.x - x) ** 2 + (st.y - y) ** 2 + (st.z - z) ** 2 < radius * radius) { st.got = true; st.pop = 0; got.push(st); }
+    }
+    return got;
+  }
+}
+
+// ------------------------------------------------------------------ prop layout along the track
+export function propSlots(track) {
+  const slots = [];
+  for (let s = 95; s < track.length - 40; s += 36) if (!track.busy(s, 14)) slots.push(s);
+  const kinds = ['gift', 'blocks', 'balloons', 'balls'];
+  return slots.map((s, i) => ({ s, kind: kinds[i % kinds.length] }));
+}
+
+// ------------------------------------------------------------------ gift boxes (power-ups)
+export class Gifts {
+  constructor(world, slots) {
+    this.track = world.track;
+    const cols = ['#ff4f7b', '#3fb8ff', '#59d65a', '#a066ff'].map((h) => new THREE.Color(h));
+    this.boxes = [];
+    for (const sl of slots) {
+      [-5.2, -1.75, 1.75, 5.2].forEach((lat, k) => {
+        const p = this.track.pointAt(sl.s, lat, {});
+        this.boxes.push({ s: sl.s, x: p.x, y: p.y + 1.35, z: p.z, alive: true, t: 1, respawn: 0, ph: k * 0.8, c: cols[k] });
+      });
+    }
+    const n = this.boxes.length;
+    this.box = new THREE.InstancedMesh(roundedBox(1.7, 1.7, 1.7, 0.28, 2), new THREE.MeshStandardMaterial({ map: TX.giftTexture(), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.12 }), n);
+    const rib = mergeParts([
+      part(roundedBox(0.36, 1.78, 1.78, 0.08, 1), '#ffd23f'),
+      part(roundedBox(1.78, 1.78, 0.36, 0.08, 1), '#ffd23f'),
+      part(new THREE.TorusGeometry(0.32, 0.12, 8, 14), '#ffd23f', [-0.3, 1.05, 0], [0, Math.PI / 2, 0.6]),
+      part(new THREE.TorusGeometry(0.32, 0.12, 8, 14), '#ffd23f', [0.3, 1.05, 0], [0, Math.PI / 2, -0.6]),
+    ]);
+    this.ribbon = new THREE.InstancedMesh(rib, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.4, emissive: '#ffb300', emissiveIntensity: 0.35 }), n);
+    this.boxes.forEach((b, i) => this.box.setColorAt(i, b.c));
+    for (const m of [this.box, this.ribbon]) { m.castShadow = true; m.frustumCulled = false; world.group.add(m); }
+  }
+  reset() { for (const b of this.boxes) { b.alive = true; b.t = 1; } }
+  update(dt, t, racers, onHit) {
+    this.boxes.forEach((b, i) => {
+      if (!b.alive) { b.respawn -= dt; if (b.respawn <= 0) { b.alive = true; b.t = 0; } }
+      else b.t = Math.min(1, b.t + dt * 2);
+      if (b.alive) for (const r of racers) {
+        if (r.flyT > 0 || Math.abs(this.track.sDelta(r.s, b.s)) > 4) continue;
+        if ((r.x - b.x) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.9) ** 2 && Math.abs(r.y + 1 - b.y) < 3) {
+          b.alive = false; b.respawn = 5; onHit(r, b);
+          break;
+        }
+      }
+      const sc = b.alive ? (b.t < 1 ? b.t * b.t * (3 - 2 * b.t) : 1) : 0;
+      o3.position.set(b.x, b.y + Math.sin(t * 2.5 + b.ph) * 0.25, b.z);
+      o3.rotation.set(0.15 * Math.sin(t + b.ph), t * 1.6 + b.ph, 0);
+      o3.scale.setScalar(sc + (b.alive ? Math.sin(t * 6 + b.ph) * 0.03 : 0));
+      o3.updateMatrix();
+      this.box.setMatrixAt(i, o3.matrix);
+      this.ribbon.setMatrixAt(i, o3.matrix);
+    });
+    this.box.instanceMatrix.needsUpdate = this.ribbon.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ------------------------------------------------------------------ toy block towers
+export class Blocks {
+  constructor(world, slots) {
+    this.world = world; this.track = world.track;
+    const R = new Rand(31);
+    const S = 1.3;
+    const cols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff9a3c', '#a066ff'].map((h) => new THREE.Color(h));
+    this.towers = [];
+    this.blocks = [];
+    for (const sl of slots) {
+      const lat0 = R.pick([-3.5, 0, 3.5]);
+      const ang = this.track.angAtS(sl.s);
+      const tower = { s: sl.s, blocks: [] };
+      const rows = [4, 3, 2, 1];
+      rows.forEach((n, row) => {
+        for (let k = 0; k < n; k++) {
+          const lat = lat0 + (k - (n - 1) / 2) * (S + 0.05);
+          const p = this.track.pointAt(sl.s, lat, {});
+          const b = { home: { x: p.x, y: p.y + S / 2 + row * S + 0.02, z: p.z, ry: ang }, row, c: R.pick(cols), tile: R.int(0, 7), tower };
+          this.reset1(b);
+          tower.blocks.push(b); this.blocks.push(b);
+        }
+      });
+      this.towers.push(tower);
+    }
+    const geo = roundedBox(S, S, S, 0.16, 2).clone();
+    const tiles = new Float32Array(this.blocks.length);
+    this.blocks.forEach((b, i) => (tiles[i] = b.tile));
+    geo.setAttribute('aTile', new THREE.InstancedBufferAttribute(tiles, 1));
+    const mat = new THREE.MeshStandardMaterial({ map: TX.blockAtlas(), roughness: 0.45 });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute float aTile;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        vMapUv = vec2((vMapUv.x + mod(aTile, 4.0)) / 4.0, (vMapUv.y + (1.0 - floor(aTile / 4.0))) / 2.0);`);
+    };
+    this.mesh = new THREE.InstancedMesh(geo, mat, this.blocks.length);
+    this.blocks.forEach((b, i) => this.mesh.setColorAt(i, b.c));
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    world.group.add(this.mesh);
+  }
+  reset1(b) {
+    Object.assign(b, { x: b.home.x, y: b.home.y, z: b.home.z, rx: 0, ry: b.home.ry, rz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, state: 0 });
+  }
+  reset(nearS = null) {
+    for (const t of this.towers) {
+      if (nearS !== null && Math.abs(this.track.sDelta(nearS, t.s)) < 45) continue;
+      for (const b of t.blocks) this.reset1(b);
+    }
+  }
+  launch(b, r, k = 1) {
+    const fx = Math.sin(r.heading), fz = Math.cos(r.heading);
+    const dx = b.x - r.x, dz = b.z - r.z, d = Math.hypot(dx, dz) || 1;
+    const sp = Math.max(r.speed, 8);
+    b.vx = (fx * sp * 0.6 + (dx / d) * 6 + (Math.random() - 0.5) * 4) * k;
+    b.vz = (fz * sp * 0.6 + (dz / d) * 6 + (Math.random() - 0.5) * 4) * k;
+    b.vy = (6 + Math.random() * 5 + sp * 0.1) * k;
+    b.wx = (Math.random() - 0.5) * 14; b.wy = (Math.random() - 0.5) * 10; b.wz = (Math.random() - 0.5) * 14;
+    b.state = 1;
+  }
+  update(dt, racers, onHit) {
+    for (const r of racers) {
+      for (const t of this.towers) {
+        if (Math.abs(this.track.sDelta(r.s, t.s)) > 8) continue;
+        let hits = 0;
+        for (const b of t.blocks) {
+          if (b.state === 1) continue;
+          if ((r.x - b.x) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.6) ** 2 && Math.abs(r.y + 1 - b.y) < 2.6) { this.launch(b, r); hits++; }
+        }
+        if (hits) {
+          // whatever was stacked above now tumbles too
+          for (const b of t.blocks) if (b.state === 0 && b.row > 0) { this.launch(b, r, 0.45); }
+          onHit(r, hits, t);
+        }
+      }
+    }
+    const G = 30;
+    this.blocks.forEach((b, i) => {
+      if (b.state === 1) {
+        b.vy -= G * dt;
+        b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt;
+        const g = this.world.groundAt(b.x, b.z) + 0.65;
+        if (b.y < g) {
+          b.y = g;
+          if (b.vy < -3) { b.vy = -b.vy * 0.35; b.vx *= 0.65; b.vz *= 0.65; b.wx *= 0.5; b.wy *= 0.5; b.wz *= 0.5; }
+          else {
+            b.vy = 0; b.vx *= 0.8; b.vz *= 0.8;
+            if (Math.hypot(b.vx, b.vz) < 0.8) {
+              b.state = 2;
+              const snap = (a) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+              b.rx = snap(b.rx); b.rz = snap(b.rz);
+            }
+          }
+        }
+      }
+      o3.position.set(b.x, b.y, b.z);
+      o3.rotation.set(b.rx, b.ry, b.rz);
+      o3.scale.setScalar(1);
+      o3.updateMatrix();
+      this.mesh.setMatrixAt(i, o3.matrix);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ------------------------------------------------------------------ beach balls to kick along
+export class Balls {
+  constructor(world, slots) {
+    this.world = world; this.track = world.track;
+    this.R = 1.15;
+    this.balls = [];
+    for (const sl of slots) for (const lat of [-3.2, 3.2]) {
+      const p = this.track.pointAt(sl.s, lat, {});
+      const b = { home: { x: p.x, y: p.y + this.R, z: p.z, s: sl.s }, q: new THREE.Quaternion(), idx: Math.round(sl.s / this.track.spacing) };
+      this.reset1(b);
+      this.balls.push(b);
+    }
+    const g = new THREE.SphereGeometry(this.R, 28, 18);
+    const col = [], pos = g.attributes.position;
+    const segs = ['#ff4b5c', '#ffffff', '#3fb8ff', '#ffd23f', '#59d65a', '#ffffff'].map((h) => new THREE.Color(h));
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / this.R;
+      const a = Math.atan2(pos.getZ(i), pos.getX(i));
+      const c = Math.abs(y) > 0.9 ? segs[1] : segs[Math.floor(((a + Math.PI) / (Math.PI * 2)) * 6) % 6];
+      col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 0.8 }), this.balls.length);
+    this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    world.group.add(this.mesh);
+    this.proj = {};
+    this.axis = new THREE.Vector3(); this.dq = new THREE.Quaternion();
+  }
+  reset1(b) {
+    Object.assign(b, { x: b.home.x, y: b.home.y, z: b.home.z, vx: 0, vy: 0, vz: 0, s: b.home.s, cd: 0 });
+    b.q.identity();
+  }
+  reset(nearS = null) {
+    for (const b of this.balls) if (nearS === null || Math.abs(this.track.sDelta(nearS, b.s)) > 45) this.reset1(b);
+  }
+  update(dt, racers, onHit) {
+    const Rb = this.R;
+    this.balls.forEach((b, i) => {
+      b.cd -= dt;
+      for (const r of racers) {
+        if (Math.abs(this.track.sDelta(r.s, b.s)) > 6) continue;
+        const dx = b.x - r.x, dy = b.y - (r.y + 1), dz = b.z - r.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < r.radius + Rb && b.cd <= 0) {
+          const fx = Math.sin(r.heading), fz = Math.cos(r.heading);
+          const n = d || 1;
+          b.vx = fx * r.speed * 1.15 + (dx / n) * 7;
+          b.vz = fz * r.speed * 1.15 + (dz / n) * 7;
+          b.vy = 6 + r.speed * 0.18;
+          b.cd = 0.3;
+          onHit(r, b);
+        }
+      }
+      const moving = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz > 0.01 || b.y > b.home.y + 0.05;
+      if (moving) {
+        b.vy -= 26 * dt;
+        b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        const g = this.world.groundAt(b.x, b.z) + Rb;
+        if (b.y < g) { b.y = g; b.vy = b.vy < -2.5 ? -b.vy * 0.6 : 0; }
+        const f = Math.exp(-(b.y <= g + 0.01 ? 0.7 : 0.1) * dt);
+        b.vx *= f; b.vz *= f;
+        // stay between the bumpers
+        this.track.project(b.x, b.z, b.idx, this.proj);
+        b.idx = this.proj.idx; b.s = this.proj.s;
+        const lim = HALF_W + 0.7;
+        if (Math.abs(this.proj.lat) > lim) {
+          const rx = -Math.cos(this.proj.ang), rz = Math.sin(this.proj.ang);
+          const over = this.proj.lat - Math.sign(this.proj.lat) * lim;
+          b.x -= rx * over; b.z -= rz * over;
+          const vl = b.vx * rx + b.vz * rz;
+          if (vl * Math.sign(this.proj.lat) > 0) { b.vx -= rx * vl * 1.7; b.vz -= rz * vl * 1.7; }
+        }
+        const sp = Math.hypot(b.vx, b.vz);
+        if (sp > 0.05) {
+          this.axis.set(b.vz / sp, 0, -b.vx / sp);
+          this.dq.setFromAxisAngle(this.axis, (sp * dt) / Rb);
+          b.q.premultiply(this.dq);
+        }
+      }
+      o3.position.set(b.x, b.y, b.z);
+      o3.quaternion.copy(b.q);
+      o3.scale.setScalar(1);
+      o3.updateMatrix();
+      this.mesh.setMatrixAt(i, o3.matrix);
+      o3.rotation.set(0, 0, 0);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ------------------------------------------------------------------ balloon gates to pop
+export class BalloonGates {
+  constructor(world, slots) {
+    this.track = world.track;
+    const cols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9', '#a066ff', '#ff9a3c'].map((h) => new THREE.Color(h));
+    this.list = [];
+    for (const sl of slots) {
+      for (let k = 0; k < 9; k++) {
+        const lat = -6.4 + k * 1.6;
+        const p = this.track.pointAt(sl.s + (k % 2) * 1.2, lat, {});
+        this.list.push({ s: sl.s, x: p.x, y: p.y + 1.7 + (k % 3) * 0.5, z: p.z, c: cols[k % cols.length], ph: k, popped: false });
+      }
+    }
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.85, 16, 12), new THREE.MeshPhysicalMaterial({ roughness: 0.15, clearcoat: 1 }), this.list.length);
+    this.list.forEach((b, i) => this.mesh.setColorAt(i, b.c));
+    this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    world.group.add(this.mesh);
+  }
+  reset(nearS = null) { for (const b of this.list) if (nearS === null || Math.abs(this.track.sDelta(nearS, b.s)) > 45) b.popped = false; }
+  update(dt, t, racers, onPop) {
+    this.list.forEach((b, i) => {
+      if (!b.popped) for (const r of racers) {
+        if (Math.abs(this.track.sDelta(r.s, b.s)) > 5) continue;
+        if ((r.x - b.x) ** 2 + (r.y + 1.2 - b.y) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.4) ** 2) { b.popped = true; onPop(r, b); break; }
+      }
+      o3.position.set(b.x, b.y + Math.sin(t * 1.8 + b.ph) * 0.2, b.z);
+      o3.rotation.set(0, 0, Math.sin(t + b.ph) * 0.15);
+      o3.scale.set(b.popped ? 0 : 0.9, b.popped ? 0 : 1.1, b.popped ? 0 : 0.9);
+      o3.updateMatrix();
+      this.mesh.setMatrixAt(i, o3.matrix);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+export { clamp };

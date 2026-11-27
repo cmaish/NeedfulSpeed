@@ -22,11 +22,11 @@ const M = {
   eyeWhite: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.18 }),
   vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.15 }),
   vcFace: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-  head: new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff1b0', emissiveIntensity: 1.1, roughness: 0.2 }),
-  tail: new THREE.MeshStandardMaterial({ color: '#ff3344', emissive: '#ff1a2c', emissiveIntensity: 1.0, roughness: 0.3 }),
+  head: new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff1b0', emissiveIntensity: 2.6, roughness: 0.2 }),
+  tail: new THREE.MeshStandardMaterial({ color: '#ff3344', emissive: '#ff1a2c', emissiveIntensity: 2.4, roughness: 0.3 }),
   dark: new THREE.MeshStandardMaterial({ color: '#2a2c38', roughness: 0.5 }),
-  flameOut: new THREE.MeshBasicMaterial({ color: '#ff7a1c', transparent: true, opacity: 0.85, toneMapped: false, depthWrite: false }),
-  flameIn: new THREE.MeshBasicMaterial({ color: '#fff27a', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false }),
+  flameOut: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7a1c').multiplyScalar(3), transparent: true, opacity: 0.85, toneMapped: false, depthWrite: false }),
+  flameIn: new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff27a').multiplyScalar(4), transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false }),
 };
 
 // ------------------------------------------------------------ painted side decals
@@ -294,6 +294,31 @@ export class Model {
     this.body.add(m);
   }
   flasher(mat, phase, rate = 9) { this.flashers.push({ mat, phase, rate }); }
+  // a bunch of party balloons tied to the roof (for the flying power-up)
+  balloons() {
+    if (this._balloons) return this._balloons;
+    const g = new THREE.Group();
+    const top = (this.height || 2) - 0.1;
+    const cols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9'];
+    const up = new THREE.Vector3(0, 1, 0);
+    cols.forEach((c, k) => {
+      const a = (k / cols.length) * Math.PI * 2;
+      const p = new THREE.Vector3(Math.sin(a) * 1.3, top + 3.4 + (k % 2) * 0.7, Math.cos(a) * 1.3);
+      const b = new THREE.Mesh(sphere(18), paint(c, { roughness: 0.15 }));
+      b.position.copy(p); b.scale.set(0.85, 1.05, 0.85);
+      g.add(b);
+      const from = new THREE.Vector3(0, top, 0), dir = p.clone().sub(from);
+      const s = new THREE.Mesh(cyl(0.025, 0.025, 1, 4), M.dark);
+      s.position.copy(from).addScaledVector(dir, 0.5);
+      s.scale.y = dir.length() - 0.9;
+      s.quaternion.setFromUnitVectors(up, dir.normalize());
+      g.add(s);
+    });
+    g.visible = false;
+    this.root.add(g);
+    this._balloons = g;
+    return g;
+  }
   kick(v) { this.springV += v; }
 
   update(dt, t, st) {
@@ -330,7 +355,7 @@ export class Model {
     }
     for (const fl of this.flashers) {
       const on = Math.sin(t * fl.rate + fl.phase) > 0;
-      fl.mat.emissiveIntensity = on ? 2.6 : 0.08;
+      fl.mat.emissiveIntensity = on ? 6 : 0.08;
     }
     for (const a of this.anims) a(dt, t, st);
   }
@@ -835,5 +860,7 @@ export const VEHICLES = [
 export function buildVehicle(def) {
   const m = new Model(def);
   def.build(m);
+  const box = new THREE.Box3().setFromObject(m.root);
+  m.height = box.max.y;
   return m;
 }
