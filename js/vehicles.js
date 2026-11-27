@@ -16,6 +16,7 @@ export const matte = (color, roughness = 0.6) => cached(`matte:${color}:${roughn
   new THREE.MeshStandardMaterial({ color, roughness }));
 const M = {
   tire: new THREE.MeshStandardMaterial({ color: '#25252b', roughness: 0.88 }),
+  tread: new THREE.MeshStandardMaterial({ color: '#2c2c34', roughness: 0.8 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e9eef4', metalness: 1, roughness: 0.16 }),
   glass: new THREE.MeshPhysicalMaterial({ color: '#203550', roughness: 0.05, metalness: 0.3, clearcoat: 1 }),
   wing: new THREE.MeshPhysicalMaterial({ color: '#bfeaff', emissive: '#6fc8ff', emissiveIntensity: 0.25, roughness: 0.1, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
@@ -217,10 +218,10 @@ export class Model {
       if (steer) this.steerPivots.push(pivot);
     }
   }
-  face({ y, z, spacing, size, tilt = 0, iris = '#3b8bff', mouth, cheeks, lashes = false, brows = false, parent = this.body }) {
+  face({ x = 0, y, z, spacing, size, tilt = 0, iris = '#3b8bff', mouth, cheeks, lashes = false, brows = false, parent = this.body }) {
     for (const sx of [-1, 1]) {
       const eye = new THREE.Group();
-      eye.position.set(sx * spacing, y, z);
+      eye.position.set(x + sx * spacing, y, z);
       eye.rotation.x = -tilt;
       const white = new THREE.Mesh(sphere(28), M.eyeWhite);
       white.scale.set(size, size * 1.18, size * 0.55);
@@ -250,7 +251,7 @@ export class Model {
     }
     if (mouth) {
       const mg = new THREE.Group();
-      mg.position.set(0, mouth.y, mouth.z);
+      mg.position.set(mouth.x ?? x, mouth.y, mouth.z);
       mg.rotation.x = -(mouth.tilt || 0);
       const m = new THREE.Mesh(mouthGeo(mouth.open ?? 0.62, mouth.teeth ?? true, mouth.tongue ?? true), M.vcFace);
       m.scale.set(mouth.w, mouth.w, 1);
@@ -262,7 +263,7 @@ export class Model {
       const mat = matte('#ff8fb0', 0.5);
       for (const sx of [-1, 1]) {
         const c = new THREE.Mesh(sphere(12), mat);
-        c.position.set(sx * cheeks.x, cheeks.y, cheeks.z);
+        c.position.set(x + sx * cheeks.x, cheeks.y, cheeks.z);
         c.scale.set(cheeks.r, cheeks.r * 0.7, cheeks.r * 0.3);
         c.rotation.x = -(cheeks.tilt || 0);
         this.add(c, parent, false);
@@ -845,6 +846,210 @@ function buildTilly(m) {
   m.flame(0.3, 0.9, -1.72, 0.9); m.flame(-0.3, 0.9, -1.72, 0.9);
 }
 
+function buildDiggy(m) {
+  const Y = '#ffc21a', Y2 = '#e8a200';
+  // caterpillar tracks with rollers
+  for (const sx of [-1, 1]) {
+    m.rbox(0.78, 0.95, 4.3, 0.44, M.tread, [sx * 1.05, 0.48, 0], [0, 0, 0], m.tilt);
+    for (let k = 0; k < 11; k++) m.rbox(0.82, 0.08, 0.18, 0.03, M.tread, [sx * 1.05, 0.97, -1.9 + k * 0.38], [0, 0, 0], m.tilt);
+  }
+  for (const z of [1.55, 0.52, -0.52, -1.55]) m.wheel({ r: 0.34, w: 0.84, x: 1.05, z, rim: Y });
+  m.mesh(cyl(0.95, 0.95, 0.32, 24), M.dark, [0, 1.12, -0.2]);
+  m.rbox(2.15, 1.05, 2.8, 0.3, paint(Y), [0, 1.78, -0.45]);
+  m.rbox(2.15, 0.85, 0.65, 0.26, paint(Y2), [0, 1.72, -2.05]);
+  // cab with big front window
+  m.rbox(1.2, 1.4, 1.3, 0.22, paint(Y), [-0.45, 2.95, 0.3]);
+  m.rbox(1.34, 0.12, 1.44, 0.05, paint(Y2), [-0.45, 3.68, 0.3]);
+  m.rbox(0.96, 0.82, 0.07, 0.08, M.glass, [-0.45, 3.02, 0.96]);
+  m.rbox(0.07, 0.62, 0.86, 0.06, M.glass, [-1.06, 3.05, 0.3]);
+  const amber = new THREE.MeshStandardMaterial({ color: '#ffb020', emissive: '#ff9a00', emissiveIntensity: 5, roughness: 0.2 });
+  m.mesh(cyl(0.16, 0.2, 0.26, 12), amber, [-0.45, 3.86, 0.3]);
+  m.flasher(amber, 0, 7);
+  m.mesh(cyl(0.09, 0.11, 0.9, 10), M.chrome, [0.75, 2.7, -1.35]);
+  m.exhaust(0.75, 3.2, -1.35);
+  // the digging arm: boom, stick and bucket, each on its own hinge
+  const boom = new THREE.Group(); boom.position.set(0.68, 2.15, 0.75); m.body.add(boom);
+  m.mesh(roundedBox(0.38, 0.38, 2.1, 0.13), paint(Y), [0, 0, 1.05], [0, 0, 0], 1, boom);
+  m.mesh(cylZ(0.07, 0.07, 1.3, 8), M.chrome, [0, -0.3, 0.7], [0.18, 0, 0], 1, boom);
+  const stick = new THREE.Group(); stick.position.set(0, 0, 2.1); boom.add(stick);
+  m.mesh(roundedBox(0.3, 0.3, 1.45, 0.11), paint(Y2), [0, 0, 0.72], [0, 0, 0], 1, stick);
+  const bucket = new THREE.Group(); bucket.position.set(0, 0, 1.45); bucket.scale.setScalar(0.8); stick.add(bucket);
+  m.mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.95, 16, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), paint('#55585f', { side: THREE.DoubleSide }), [0, -0.15, 0.25], [0, 0, 0], 1, bucket);
+  for (let k = 0; k < 4; k++) m.mesh(new THREE.ConeGeometry(0.08, 0.28, 6), M.chrome, [-0.33 + k * 0.22, -0.62, 0.3], [Math.PI, 0, 0], 1, bucket);
+  let scoop = 0;
+  m.anims.push((dt, t, st) => {
+    scoop = Math.max(st.honk > 0.6 ? 1 : 0, scoop - dt * 1.2);
+    boom.rotation.x = -0.42 + Math.sin(t * 1.3) * 0.07 - scoop * 0.45;
+    stick.rotation.x = 1.55 + Math.sin(t * 1.3 + 1) * 0.12 - scoop * 0.5;
+    bucket.rotation.x = 0.5 + Math.sin(t * 1.3 + 2) * 0.25 - scoop * 1.1;
+  });
+  const nameTex = TX.decal(256, 96, (g) => TX.outlinedText(g, 'DIGGY', 128, 50, 66, '#2b2d3a', '#ffffff', 10));
+  decalPlanes(m, nameTex, 1.5, 0.56, 1.075, 1.72, -0.75);
+  m.face({
+    x: -0.45, y: 3.04, z: 1.0, spacing: 0.27, size: 0.27, tilt: 0, iris: '#3b8bff',
+    mouth: { x: -0.45, y: 2.05, z: 0.86, w: 0.34, tilt: 0, open: 0.62 },
+  });
+  m.headLights(1.05, 0.75, 2.2, 0.15, 0);
+  m.tailLights(0.7, 1.65, -2.39, 0.26, 0.2);
+  m.flame(0.5, 1.4, -2.4, 0.9); m.flame(-0.5, 1.4, -2.4, 0.9);
+}
+
+function buildChompy(m) {
+  const G = '#4fd65a', SPIKE = '#ff9a3c';
+  const body = decoratedBody((s) => {
+    s.moveTo(-2.2, 0.45);
+    s.lineTo(2.0, 0.45);
+    s.quadraticCurveTo(2.58, 0.5, 2.52, 1.0);
+    s.quadraticCurveTo(2.46, 1.42, 1.65, 1.52);
+    s.lineTo(0.95, 1.72);
+    s.quadraticCurveTo(0.35, 2.08, -0.45, 1.98);
+    s.quadraticCurveTo(-1.45, 1.86, -2.0, 1.3);
+    s.lineTo(-2.25, 0.92);
+    s.quadraticCurveTo(-2.3, 0.5, -2.2, 0.45);
+  }, 2.0, 0.24, G, { z0: -2.4, z1: 2.7, y0: 0.35, y1: 2.2 }, (g, P) => {
+    P.poly([[-2.3, 0.6], [2.4, 0.6], [2.4, 0.9], [-2.3, 0.9]], '#fff1b8');
+    const spots = [[-1.6, 1.25, 0.16], [-0.9, 1.45, 0.12], [-1.2, 1.05, 0.1], [0.1, 1.3, 0.14], [0.7, 1.15, 0.1], [1.4, 1.25, 0.12], [-0.3, 1.0, 0.08]];
+    for (const [z, y, r] of spots) P.circle(z, y, r, '#33a84a');
+    P.text('CHOMPY', 0.2, 0.75, 0.2, '#2f8f44', null);
+  });
+  m.add(body);
+  // back spikes
+  const spine = [[0.75, 1.92], [0.1, 2.02], [-0.55, 1.97], [-1.15, 1.82], [-1.65, 1.5]];
+  spine.forEach(([z, y], k) => m.mesh(new THREE.ConeGeometry(0.3 - k * 0.02, 0.62, 4), paint(SPIKE), [0, y + 0.18, z], [-0.25, Math.PI / 4, 0]));
+  // wagging tail
+  const tail = new THREE.Group(); tail.position.set(0, 1.0, -2.15); m.body.add(tail);
+  m.mesh(new THREE.ConeGeometry(0.48, 2.1, 14).translate(0, 1.05, 0).rotateX(-Math.PI / 2), paint(G), [0, 0, 0], [0, 0, 0], 1, tail);
+  for (let k = 0; k < 3; k++) m.mesh(new THREE.ConeGeometry(0.14, 0.32, 4), paint(SPIKE), [0, 0.34 - k * 0.1, -0.4 - k * 0.5], [-0.3, 0, 0], 1, tail);
+  // tiny waving arms
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Group(); a.position.set(sx * 1.0, 1.0, 1.55); m.body.add(a);
+    m.mesh(cyl(0.09, 0.09, 0.5, 8), paint(G), [0, -0.2, 0.1], [0.6, 0, 0], 1, a);
+    m.mesh(sphere(10), paint(G), [0, -0.38, 0.28], [0, 0, 0], 0.13, a);
+    arms.push([a, sx]);
+  }
+  m.anims.push((dt, t, st) => {
+    tail.rotation.y = Math.sin(t * 4 + st.speed * 0.02) * 0.35;
+    tail.rotation.x = -0.18 + Math.sin(t * 2) * 0.05;
+    for (const [a, sx] of arms) a.rotation.x = Math.sin(t * 9 + sx) * 0.4 * (st.honk > 0.2 ? 2 : 0.6);
+  });
+  m.wheel({ r: 0.55, w: 0.5, x: 0.95, z: 1.5, rim: SPIKE, steer: true });
+  m.wheel({ r: 0.55, w: 0.5, x: 0.95, z: -1.45, rim: SPIKE });
+  m.face({
+    y: 1.86, z: 0.72, spacing: 0.42, size: 0.32, tilt: 0.55, iris: '#ff8a1c',
+    mouth: { y: 1.05, z: 2.53, w: 0.56, tilt: 0.1, open: 0.62 },
+    cheeks: { x: 0.78, y: 0.98, z: 2.4, r: 0.12, tilt: 0.3 },
+  });
+  for (let k = 0; k < 4; k++) m.mesh(new THREE.ConeGeometry(0.07, 0.2, 6), M.eyeWhite, [-0.33 + k * 0.22, 0.97, 2.56], [Math.PI, 0, 0]);
+  for (const sx of [-1, 1]) m.mesh(sphere(8), M.dark, [sx * 0.24, 1.4, 2.32], [0, 0, 0], [0.07, 0.05, 0.05]);
+  m.tailLights(0.6, 0.85, -2.26, 0.22, 0.16);
+  m.plate('ROAR', 0.62, -2.27);
+  m.flame(0.45, 0.55, -2.25, 1); m.flame(-0.45, 0.55, -2.25, 1);
+}
+
+function buildBlastoff(m) {
+  const W = '#f4f6ff', RED = '#ff3b4e', BLUE = '#3f6bff';
+  m.rbox(1.5, 0.28, 3.4, 0.12, M.dark, [0, 0.72, -0.2]);
+  m.mesh(cylZ(0.95, 0.95, 3.4, 32), paint(W), [0, 1.6, -0.3]);
+  m.mesh(new THREE.ConeGeometry(0.95, 1.75, 32).rotateX(Math.PI / 2), paint(RED), [0, 1.6, 2.27]);
+  m.mesh(new THREE.TorusGeometry(0.96, 0.07, 8, 36), paint(BLUE), [0, 1.6, 1.32]);
+  m.mesh(new THREE.TorusGeometry(0.96, 0.07, 8, 36), paint(RED), [0, 1.6, -1.15]);
+  m.mesh(cylZ(0.62, 0.8, 0.5, 24), M.dark, [0, 1.6, -2.2]);
+  m.mesh(cylZ(0.4, 0.4, 0.04, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(3), toneMapped: false }), [0, 1.6, -2.36]);
+  // portholes
+  for (const sx of [-1, 1]) for (const z of [0.4, -0.6]) {
+    m.mesh(cylX(0.32, 0.1, 20), M.glass, [sx * 0.93, 1.8, z]);
+    m.mesh(new THREE.TorusGeometry(0.33, 0.06, 8, 22).rotateY(Math.PI / 2), M.chrome, [sx * 0.97, 1.8, z]);
+  }
+  // four fins in an X
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0, 0); finShape.lineTo(1.2, 0); finShape.lineTo(0.2, 0.95); finShape.lineTo(0, 0.95); finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+  finGeo.translate(0, 0, -0.06); finGeo.rotateY(Math.PI / 2); // shape x -> -z (backwards), shape y -> radial
+  for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
+    const g = new THREE.Group(); g.position.set(0, 1.6, -0.95); g.rotation.z = a;
+    m.mesh(finGeo, paint(RED), [0, 0.85, 0], [0, 0, 0], 1, g);
+    m.body.add(g);
+  }
+  for (const [x, z] of [[1, 1.3], [-1, 1.3], [1, -1.5], [-1, -1.5]]) m.rbox(0.5, 0.18, 0.25, 0.06, M.chrome, [x * 0.82, 0.78, z]);
+  m.wheel({ r: 0.45, w: 0.4, x: 1.15, z: 1.3, rim: BLUE, steer: true });
+  m.wheel({ r: 0.45, w: 0.4, x: 1.15, z: -1.5, rim: BLUE });
+  m.face({
+    y: 2.12, z: 1.98, spacing: 0.3, size: 0.25, tilt: 0.95, iris: '#3f6bff',
+    mouth: { y: 1.62, z: 2.38, w: 0.3, tilt: 0.45, open: 0.62 },
+  });
+  const starTex = TX.decal(128, 128, (g) => { TX.star(g, 64, 64, 56, 24); g.fillStyle = '#ffd23f'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#ff9a3c'; g.stroke(); });
+  decalPlanes(m, starTex, 0.5, 0.5, 0.95, 2.05, -1.65);
+  m.flame(0, 1.6, -2.45, 2.2);
+}
+
+function buildBusyBus(m) {
+  const Y = '#ffad0a';
+  const body = decoratedBody((s) => {
+    s.moveTo(-3.2, 0.5);
+    s.lineTo(2.9, 0.5);
+    s.quadraticCurveTo(3.27, 0.52, 3.23, 0.92);
+    s.lineTo(3.15, 1.32);
+    s.quadraticCurveTo(3.05, 1.46, 2.72, 1.5);
+    s.lineTo(2.46, 1.56);
+    s.lineTo(2.3, 2.7);
+    s.quadraticCurveTo(2.25, 2.95, 1.9, 2.95);
+    s.lineTo(-2.9, 2.95);
+    s.quadraticCurveTo(-3.25, 2.95, -3.25, 2.6);
+    s.lineTo(-3.2, 0.5);
+  }, 2.3, 0.22, Y, { z0: -3.4, z1: 3.4, y0: 0.4, y1: 3.1 }, (g, P, side) => {
+    P.poly([[-3.4, 1.3], [3.4, 1.3], [3.4, 1.38], [-3.4, 1.38]], '#1d1d22');
+    P.poly([[-3.4, 0.95], [3.4, 0.95], [3.4, 1.02], [-3.4, 1.02]], '#1d1d22');
+    for (let k = 0; k < 5; k++) { const z0 = -2.75 + k * 0.92; P.glass([[z0, 1.75], [z0 + 0.74, 1.75], [z0 + 0.74, 2.55], [z0, 2.55]]); }
+    if (side < 0) { P.glass([[1.85, 1.0], [2.25, 1.0], [2.25, 2.55], [1.85, 2.55]]); P.line(2.05, 1.0, 2.05, 2.55, '#1d1d22', 0.03); }
+    else P.glass([[1.85, 1.75], [2.25, 1.75], [2.25, 2.55], [1.85, 2.55]]);
+    P.text('BUSY BUS', -0.6, 1.15, 0.24, '#1d1d22', null);
+  });
+  m.add(body);
+  // happy passengers in the windows (one merged mesh)
+  const ph = [];
+  const cols = ['#ff7ad9', '#43c6ff', '#7bd35a', '#ffa53b', '#a066ff', '#ff5d73'];
+  let k = 0;
+  for (const sx of [-1, 1]) for (const z of [-2.38, -0.54, 1.3]) {
+    const c = cols[k++ % cols.length];
+    ph.push(part(sphere(14), c, [sx * 1.0, 2.1, z], [0, 0, 0], 0.3));
+    for (const ez of [-0.1, 0.1]) {
+      ph.push(part(sphere(8), '#ffffff', [sx * 1.25, 2.18, z + ez], [0, 0, 0], 0.075));
+      ph.push(part(sphere(8), '#151520', [sx * 1.31, 2.18, z + ez], [0, 0, 0], 0.04));
+    }
+  }
+  m.mesh(mergeParts(ph), M.vc);
+  // stop sign that swings out on a honk
+  const stopTex = TX.decal(128, 128, (g) => {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; g.lineTo(64 + Math.cos(a) * 60, 64 + Math.sin(a) * 60); }
+    g.closePath(); g.fillStyle = '#e8213a'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.stroke();
+    TX.outlinedText(g, 'STOP', 64, 66, 34, '#ffffff', '#e8213a', 2);
+  });
+  const arm = new THREE.Group(); arm.position.set(1.2, 1.65, 1.55); m.body.add(arm);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshStandardMaterial({ map: stopTex, transparent: true, side: THREE.DoubleSide, roughness: 0.4 }));
+  sign.position.set(0, 0, -0.45); sign.rotation.y = Math.PI / 2;
+  arm.add(sign);
+  let out = 0;
+  m.anims.push((dt, t, st) => { out = Math.max(st.honk > 0.5 ? 1 : 0, out - dt * 0.8); arm.rotation.y = -out * (Math.PI / 2); });
+  for (const [z, ph2] of [[2.3, 0], [-3.1, Math.PI]]) for (const sx of [-1, 1]) {
+    const mat = new THREE.MeshStandardMaterial({ color: '#ff3040', emissive: '#ff1a2c', emissiveIntensity: 2, roughness: 0.2 });
+    m.mesh(sphere(10), mat, [sx * 0.8, 2.88, z], [0, 0, 0], [0.14, 0.1, 0.1]);
+    m.flasher(mat, ph2 + (sx > 0 ? 0 : Math.PI), 6);
+  }
+  m.wheel({ r: 0.56, w: 0.48, x: 1.06, z: 2.2, rim: '#2b2d3a', steer: true });
+  m.wheel({ r: 0.56, w: 0.48, x: 1.06, z: -1.9, rim: '#2b2d3a' });
+  m.face({
+    y: 2.15, z: 2.4, spacing: 0.5, size: 0.36, tilt: 0.13, iris: '#3b8bff',
+    mouth: { y: 1.18, z: 3.2, w: 0.5, tilt: 0.12, open: 0.6 },
+    cheeks: { x: 0.85, y: 1.05, z: 3.18, r: 0.13 },
+  });
+  m.headLights(0.85, 0.98, 3.17, 0.15, 0.1);
+  m.tailLights(0.85, 1.0, -3.27, 0.24, 0.3);
+  m.plate('BUSY', 0.75, -3.27);
+  m.flame(0.5, 0.62, -3.25, 1); m.flame(-0.5, 0.62, -3.25, 1);
+}
+
 // ------------------------------------------------------------ registry
 export const VEHICLES = [
   { id: 'zoomy', name: 'Zoomy McZoom', short: 'Zoomy', emoji: '🏎️', color: '#e8202a', horn: 'vroom', say: 'Zoomy McZoom! Vroom vroom!', build: buildZoomy, speed: 1.0, len: 4.6, bouncy: 1 },
@@ -855,6 +1060,10 @@ export const VEHICLES = [
   { id: 'sprinkles', name: 'Sprinkles', short: 'Sprinkles', emoji: '🍦', color: '#ff8fc8', horn: 'jingle', say: 'Sprinkles! Ice cream time!', build: buildSprinkles, speed: 0.97, len: 4.8, bouncy: 1.1 },
   { id: 'weewoo', name: 'Wee-Woo', short: 'Wee-Woo', emoji: '🚓', color: '#1f5fff', horn: 'wee', say: 'Wee-Woo! Wee woo wee woo!', build: buildWeeWoo, speed: 1.0, len: 4.6, bouncy: 1 },
   { id: 'tilly', name: 'Tilly Tractor', short: 'Tilly', emoji: '🚜', color: '#3fbf4f', horn: 'moo', say: 'Tilly Tractor! Moo!', build: buildTilly, speed: 0.95, len: 3.8, bouncy: 1.6 },
+  { id: 'diggy', name: 'Diggy Digger', short: 'Diggy', emoji: '🏗️', color: '#ffc21a', horn: 'dig', say: 'Diggy Digger! Dig dig dig!', build: buildDiggy, speed: 0.95, len: 5.0, bouncy: 0.7 },
+  { id: 'chompy', name: 'Chompy', short: 'Chompy', emoji: '🦖', color: '#4fd65a', horn: 'roar', say: 'Chompy the dino! Roooar!', build: buildChompy, speed: 0.98, len: 5.2, bouncy: 1.3 },
+  { id: 'blastoff', name: 'Blastoff', short: 'Blastoff', emoji: '🚀', color: '#ff3b4e', horn: 'blast', say: 'Blastoff! Three, two, one, zoom!', build: buildBlastoff, speed: 1.0, len: 5.0, bouncy: 0.9 },
+  { id: 'bus', name: 'Busy Bus', short: 'Busy Bus', emoji: '🚌', color: '#ffad0a', horn: 'bus', say: 'Busy Bus! The wheels go round and round!', build: buildBusyBus, speed: 0.95, len: 6.4, bouncy: 1, camDist: 11.5 },
 ];
 
 export function buildVehicle(def) {

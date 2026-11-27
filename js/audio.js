@@ -3,20 +3,50 @@ import { storage } from './util.js';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-// Original cheerful loop (8 bars of eighth notes), chord roots per bar.
-const MEL = [
-  [76, null, 79, 76, 72, null, 74, 76],
-  [76, null, 72, null, 69, null, 72, 74],
-  [77, null, 81, 77, 72, null, 74, 77],
-  [79, null, 74, null, 71, 74, 79, null],
-  [84, null, 79, 76, 79, null, 76, 72],
-  [76, 74, 72, null, 69, null, 72, null],
-  [77, null, 76, 74, 79, null, 77, 74],
-  [72, null, 76, null, 79, null, 84, null],
-];
-const ROOT = [48, 45, 41, 43, 48, 45, 41, 48];
-const CHORD = [[0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7]];
-const BPM = 132;
+// Original music: one loop per world (8 bars of eighth notes each).
+const MAJ = [0, 4, 7], MIN = [0, 3, 7];
+const TUNES = {
+  meadow: {
+    bpm: 132, lead: 'pluck', drums: 'pop',
+    root: [48, 45, 41, 43, 48, 45, 41, 48], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
+    mel: [
+      [76, null, 79, 76, 72, null, 74, 76], [76, null, 72, null, 69, null, 72, 74],
+      [77, null, 81, 77, 72, null, 74, 77], [79, null, 74, null, 71, 74, 79, null],
+      [84, null, 79, 76, 79, null, 76, 72], [76, 74, 72, null, 69, null, 72, null],
+      [77, null, 76, 74, 79, null, 77, 74], [72, null, 76, null, 79, null, 84, null],
+    ],
+  },
+  candy: {
+    bpm: 144, lead: 'bell', drums: 'pop',
+    root: [53, 50, 46, 48, 53, 50, 46, 53], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
+    mel: [
+      [77, 81, 84, null, 81, 77, 81, null], [74, 77, 81, null, 77, 74, 77, null],
+      [74, 77, 82, 81, 79, 77, 74, null], [72, 76, 79, null, 84, null, 79, null],
+      [84, null, 81, 84, 89, null, 84, 81], [81, 77, 74, null, 77, 81, 86, null],
+      [82, 81, 79, 77, 76, 77, 79, 76], [77, null, 72, null, 77, null, null, null],
+    ],
+  },
+  snow: {
+    bpm: 120, lead: 'bell', drums: 'bells',
+    root: [43, 40, 48, 50, 43, 40, 48, 43], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
+    mel: [
+      [74, null, 71, 74, 79, null, 74, null], [76, null, 71, 76, 79, null, 76, null],
+      [76, 74, 72, null, 72, 74, 76, null], [74, null, 78, null, 81, null, 78, null],
+      [79, 81, 83, null, 81, 79, 74, null], [76, 79, 83, null, 79, 76, 71, null],
+      [72, 76, 79, 76, 74, 78, 81, 78], [79, null, 74, null, 67, null, null, null],
+    ],
+  },
+  space: {
+    bpm: 112, lead: 'synth', drums: 'soft', arp: true,
+    root: [45, 41, 48, 43, 45, 41, 43, 40], chord: [MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ, MAJ],
+    mel: [
+      [76, null, null, null, 79, null, 81, null], [77, null, null, null, 76, null, 72, null],
+      [76, null, 79, null, 84, null, 83, null], [79, null, null, null, 74, null, 76, null],
+      [81, null, 84, null, 88, null, 86, null], [84, null, 81, null, 77, null, 81, null],
+      [83, null, 79, null, 74, null, 79, null], [80, null, 76, null, 71, null, null, null],
+    ],
+  },
+};
 
 const ENGINES = {
   vroom: { base: 52, k: 3.4, type: 'sawtooth', vol: 1 },
@@ -27,6 +57,10 @@ const ENGINES = {
   jingle: { base: 60, k: 3.0, type: 'triangle', vol: 1.3 },
   wee: { base: 55, k: 3.3, type: 'sawtooth', vol: 1 },
   moo: { base: 34, k: 1.8, type: 'square', vol: 0.9, chug: true },
+  dig: { base: 32, k: 1.7, type: 'square', vol: 1, chug: true },
+  roar: { base: 44, k: 2.6, type: 'sawtooth', vol: 1.1 },
+  blast: { base: 70, k: 3.6, type: 'sawtooth', vol: 0.8, vib: 12 },
+  bus: { base: 40, k: 2.2, type: 'sawtooth', vol: 1 },
 };
 
 export class Sound {
@@ -35,6 +69,7 @@ export class Sound {
     this.musicOn = storage.get('music', true);
     this.voiceOn = storage.get('voice', true);
     this.engineKind = 'vroom';
+    this.tune = TUNES.meadow;
     this.voice = null;
   }
   init() {
@@ -156,6 +191,29 @@ export class Sound {
         this.tone({ type: 'sawtooth', f: 150, f2: 128, f3: 96, dur: 1.0, att: 0.08, rel: 0.2, vol: v(0.28), vib: [5, 3], filter: ['lowpass', 500, 4, 900] });
         this.tone({ type: 'sawtooth', f: 151, f2: 129, f3: 97, dur: 1.0, att: 0.08, rel: 0.2, vol: v(0.12), filter: ['bandpass', 700, 5] });
         break;
+      case 'dig':
+        for (let i = 0; i < 4; i++) this.tone({ type: 'square', f: 1040, t: i * 0.28, dur: 0.16, rel: 0.02, vol: v(0.1), filter: ['lowpass', 2600, 1] });
+        break;
+      case 'roar':
+        this.tone({ type: 'sawtooth', f: 260, f2: 150, f3: 90, dur: 0.85, att: 0.05, rel: 0.2, vol: v(0.22), vib: [24, 18], filter: ['lowpass', 1400, 3, 500] });
+        this.noise({ dur: 0.8, f: 500, q: 1.2, vol: v(0.14), att: 0.05 });
+        break;
+      case 'blast':
+        [880, 660, 440].forEach((f, i) => this.tone({ type: 'sine', f, t: i * 0.16, dur: 0.1, rel: 0.03, vol: v(0.14) }));
+        this.noise({ t: 0.5, dur: 0.8, f: 300, f2: 4000, q: 0.8, vol: v(0.3), att: 0.05 });
+        this.tone({ type: 'sine', f: 200, f2: 1600, t: 0.5, dur: 0.7, rel: 0.2, vol: v(0.12) });
+        break;
+      case 'bus': {
+        // "The Wheels on the Bus" (traditional)
+        const tune = [[60, 0.2], [65, 0.2], [65, 0.12], [65, 0.12], [65, 0.2], [69, 0.2], [72, 0.2], [69, 0.2], [65, 0.35], [67, 0.2], [64, 0.2], [60, 0.35], [72, 0.2], [69, 0.2], [65, 0.4]];
+        let t = 0;
+        for (const [n, d] of tune) {
+          this.tone({ type: 'square', f: midi(n), t, dur: d * 0.8, rel: 0.05, vol: v(0.08), filter: ['lowpass', 1800, 1] });
+          this.tone({ type: 'triangle', f: midi(n - 12), t, dur: d * 0.8, rel: 0.05, vol: v(0.12) });
+          t += d;
+        }
+        break;
+      }
       default:
         this.tone({ type: 'square', f: 420, dur: 0.15, vol: v(0.15) });
         this.tone({ type: 'square', f: 420, t: 0.2, dur: 0.25, vol: v(0.15) });
@@ -217,6 +275,10 @@ export class Sound {
   }
   giant() { this.tone({ type: 'sawtooth', f: 300, f2: 70, dur: 0.6, rel: 0.2, vol: 0.18, filter: ['lowpass', 900, 2] }); this.tone({ type: 'sine', f: 120, f2: 60, dur: 0.5, vol: 0.3 }); }
   float() { this.tone({ type: 'sine', f: 400, f2: 1200, dur: 0.7, rel: 0.2, vol: 0.18, vib: [6, 20] }); }
+  squeaky(vol = 1) {
+    for (let i = 0; i < 6; i++) this.tone({ type: 'sine', f: 1200 + Math.random() * 1400, f2: 2600 + Math.random() * 800, t: i * 0.07 + Math.random() * 0.03, dur: 0.05, rel: 0.04, vol: 0.09 * vol });
+    for (let i = 0; i < 5; i++) this.tone({ type: 'sine', f: 300 + Math.random() * 300, f2: 900, t: 0.1 + i * 0.09, dur: 0.06, rel: 0.05, vol: 0.12 * vol });
+  }
   whee() { this.tone({ type: 'triangle', f: 500, f2: 1100, f3: 700, dur: 0.6, rel: 0.1, vol: 0.12, vib: [9, 30] }); }
 
   // ---------------------------------------------------------------- engine
@@ -265,29 +327,48 @@ export class Sound {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     if (this.nextT < c.currentTime - 0.5) this.nextT = c.currentTime + 0.05;
-    const dt8 = 60 / BPM / 2;
+    const dt8 = 60 / this.tune.bpm / 2;
     while (this.nextT < c.currentTime + 0.15) {
       this.playStep(this.step, this.nextT - c.currentTime);
       this.nextT += dt8;
       this.step = (this.step + 1) % 64;
     }
   }
+  setTune(id) { this.tune = TUNES[id] || TUNES.meadow; }
   playStep(step, t) {
     if (!this.musicOn) return;
+    const T = this.tune;
     const bar = step >> 3, i = step & 7;
     const d = this.mus;
-    const n = MEL[bar][i];
+    const n = T.mel[bar][i];
+    const root = T.root[bar], chord = T.chord[bar];
     if (n) {
-      this.tone({ type: 'square', f: midi(n), t, dur: 0.1, rel: 0.12, vol: 0.09, dest: d, filter: ['lowpass', 2800, 1] });
-      this.tone({ type: 'triangle', f: midi(n + 12), t, dur: 0.05, rel: 0.1, vol: 0.05, dest: d });
+      if (T.lead === 'pluck') {
+        this.tone({ type: 'square', f: midi(n), t, dur: 0.1, rel: 0.12, vol: 0.09, dest: d, filter: ['lowpass', 2800, 1] });
+        this.tone({ type: 'triangle', f: midi(n + 12), t, dur: 0.05, rel: 0.1, vol: 0.05, dest: d });
+      } else if (T.lead === 'bell') {
+        this.tone({ type: 'triangle', f: midi(n), t, dur: 0.05, rel: 0.35, vol: 0.13, dest: d });
+        this.tone({ type: 'sine', f: midi(n + 12), t, dur: 0.03, rel: 0.4, vol: 0.07, dest: d });
+        this.tone({ type: 'sine', f: midi(n + 19), t, dur: 0.02, rel: 0.25, vol: 0.025, dest: d });
+      } else {
+        this.tone({ type: 'triangle', f: midi(n), t, dur: 0.3, att: 0.04, rel: 0.45, vol: 0.1, vib: [5, 4], dest: d });
+        this.tone({ type: 'sine', f: midi(n - 12), t, dur: 0.3, att: 0.04, rel: 0.4, vol: 0.06, dest: d });
+      }
     }
-    const root = ROOT[bar];
-    const bassPat = { 0: 0, 3: 12, 4: 7, 6: 12 };
-    if (bassPat[i] !== undefined) this.tone({ type: 'triangle', f: midi(root - 12 + bassPat[i]), t, dur: 0.14, rel: 0.06, vol: 0.32, dest: d });
-    if (i === 2 || i === 6) for (const iv of CHORD[bar]) this.tone({ type: 'triangle', f: midi(root + 12 + iv), t, dur: 0.07, rel: 0.08, vol: 0.06, dest: d });
-    if (i === 0 || i === 4) this.tone({ type: 'sine', f: 150, f2: 45, t, dur: 0.12, rel: 0.04, vol: 0.5, dest: d });
-    if (i === 2 || i === 6) this.noise({ t, dur: 0.12, f: 1800, q: 0.7, vol: 0.12, dest: d });
-    this.noise({ t, dur: 0.04, ft: 'highpass', f: 7000, vol: i % 2 ? 0.05 : 0.08, dest: d });
+    if (T.arp) {
+      const iv = [0, chord[1], chord[2], 12][i % 4];
+      this.tone({ type: 'sine', f: midi(root + 12 + iv), t, dur: 0.06, rel: 0.25, vol: 0.05, dest: d });
+    }
+    const bassPat = T.drums === 'soft' ? { 0: 0, 4: 7 } : { 0: 0, 3: 12, 4: 7, 6: 12 };
+    if (bassPat[i] !== undefined) this.tone({ type: 'triangle', f: midi(root - 12 + bassPat[i]), t, dur: T.drums === 'soft' ? 0.4 : 0.14, rel: 0.08, vol: 0.32, dest: d });
+    if (!T.arp && (i === 2 || i === 6)) for (const v of chord) this.tone({ type: 'triangle', f: midi(root + 12 + v), t, dur: 0.07, rel: 0.08, vol: 0.06, dest: d });
+    if (i === 0 || i === 4) this.tone({ type: 'sine', f: 150, f2: 45, t, dur: 0.12, rel: 0.04, vol: T.drums === 'soft' ? 0.3 : 0.5, dest: d });
+    if (T.drums !== 'soft' && (i === 2 || i === 6)) this.noise({ t, dur: 0.12, f: 1800, q: 0.7, vol: 0.12, dest: d });
+    if (T.drums === 'bells') {
+      // sleigh bells
+      this.noise({ t, dur: 0.09, ft: 'bandpass', f: 7500, q: 3, vol: i % 2 ? 0.07 : 0.12, dest: d });
+      this.noise({ t: t + 0.03, dur: 0.06, ft: 'bandpass', f: 9000, q: 4, vol: 0.05, dest: d });
+    } else this.noise({ t, dur: 0.04, ft: 'highpass', f: 7000, vol: (i % 2 ? 0.05 : 0.08) * (T.drums === 'soft' ? 0.5 : 1), dest: d });
   }
 
   // ---------------------------------------------------------------- voice

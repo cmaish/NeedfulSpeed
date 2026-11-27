@@ -272,7 +272,7 @@ export function buildWorld(renderer, scene, theme, quality) {
 
   // --- sky, fog, lights
   const sky = add(makeSky(1800, theme.sky));
-  scene.fog = new THREE.Fog(theme.sky.fog, 180, 1100);
+  scene.fog = new THREE.Fog(theme.sky.fog, theme.fogNear ?? 180, theme.fogFar ?? 1100);
   scene.background = new THREE.Color(theme.sky.mid);
   add(new THREE.HemisphereLight(theme.hemi[0], theme.hemi[1], theme.hemi[2]));
   const sun = new THREE.DirectionalLight(theme.sun[0], theme.sun[1]);
@@ -299,6 +299,7 @@ export function buildWorld(renderer, scene, theme, quality) {
   const { S, RES } = TER;
   const cell = S / RES;
   const heights = new Float32Array((RES + 1) * (RES + 1));
+  if (!theme.space) {
   const tg = new THREE.PlaneGeometry(S, S, RES, RES);
   tg.rotateX(-Math.PI / 2);
   tg.translate(TER.CX, 0, TER.CZ);
@@ -337,8 +338,9 @@ export function buildWorld(renderer, scene, theme, quality) {
   detail.repeat.set(S / 7, S / 7);
   const terrain = add(new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: G.rough ?? 1, metalness: 0 })));
   terrain.receiveShadow = true;
+  }
 
-  const heightAt = (x, z) => {
+  const heightAt = theme.space ? () => -1e4 : (x, z) => {
     const fx = clamp((x - (TER.CX - S / 2)) / cell, 0, RES - 1e-3), fz = clamp((z - (TER.CZ - S / 2)) / cell, 0, RES - 1e-3);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = heights[j * (RES + 1) + i], b = heights[j * (RES + 1) + i + 1];
@@ -375,7 +377,9 @@ export function buildWorld(renderer, scene, theme, quality) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const road = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: TX.roadTexture(theme.road), roughness: 0.92, metalness: 0, envMapIntensity: 0.35 })));
+    const roadTex = TX.roadTexture(theme.road);
+    const road = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0, envMapIntensity: 0.35 })));
+    if (theme.road.glow) Object.assign(road.material, { emissive: new THREE.Color('#ffffff'), emissiveMap: roadTex, emissiveIntensity: theme.road.glow });
     road.receiveShadow = true;
   }
 
@@ -405,7 +409,9 @@ export function buildWorld(renderer, scene, theme, quality) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const curb = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: TX.curbTexture(...theme.curb), roughness: 0.6 })));
+    const curbTex = TX.curbTexture(...theme.curb);
+    const curb = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.6 })));
+    if (theme.edgeGlow) Object.assign(curb.material, { emissive: new THREE.Color('#ffffff'), emissiveMap: curbTex, emissiveIntensity: theme.edgeGlow });
     curb.receiveShadow = true;
   }
 
@@ -440,7 +446,9 @@ export function buildWorld(renderer, scene, theme, quality) {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const bump = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: TX.bumperTexture(theme.bumper), roughness: 0.3, metalness: 0 })));
+    const bumpTex = TX.bumperTexture(theme.bumper);
+    const bump = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: bumpTex, roughness: 0.3, metalness: 0 })));
+    if (theme.edgeGlow) Object.assign(bump.material, { emissive: new THREE.Color('#ffffff'), emissiveMap: bumpTex, emissiveIntensity: theme.edgeGlow * 1.4 });
     bump.castShadow = true; bump.receiveShadow = true;
   }
 
@@ -583,7 +591,23 @@ export function buildWorld(renderer, scene, theme, quality) {
   }
 
   // --- the tunnel: an arched shell along the road with glowing light rings inside
-  if (track.tunnels.length) {
+  if (track.tunnels.length && theme.tunnelStyle.rings) {
+    const T = theme.tunnelStyle;
+    for (const tun of track.tunnels) {
+      const rings = [];
+      const cols = T.lights.map((h) => new THREE.Color(h));
+      const geo = new THREE.TorusGeometry(11.2, 0.38, 10, 48, Math.PI * 1.1);
+      geo.rotateZ(-0.05 * Math.PI);
+      for (let s = tun.s0, n = 0; s <= tun.s1; s += 7, n++) {
+        const mat = new THREE.MeshBasicMaterial({ color: cols[n % cols.length].clone().multiplyScalar(2.5), toneMapped: false });
+        const m = add(placeOnTrack(new THREE.Mesh(geo, mat), s, 0, -0.6));
+        rings.push({ mat, base: cols[n % cols.length], n });
+      }
+      updaters.push((dt, t) => {
+        for (const r of rings) r.mat.color.copy(r.base).multiplyScalar(1.2 + 2.6 * Math.max(0, Math.sin(t * 7 - r.n * 0.8)));
+      });
+    }
+  } else if (track.tunnels.length) {
     const T = theme.tunnelStyle;
     for (const tun of track.tunnels) {
       const i0 = Math.round(tun.s0 / track.spacing), i1 = Math.round(tun.s1 / track.spacing);
@@ -831,7 +855,7 @@ export function buildWorld(renderer, scene, theme, quality) {
   }
 
   // --- hot air balloons drifting around
-  {
+  if (theme.hotAir !== false) {
     const sets = theme.hotAir || [['#ff4b5c', '#ffd23f'], ['#3fb8ff', '#ffffff'], ['#59d65a', '#ff7ad9'], ['#a066ff', '#ffe14d']];
     const balloons = sets.map(([c1, c2], k) => {
       const g = new THREE.SphereGeometry(1, 24, 18);
@@ -869,7 +893,7 @@ export function buildWorld(renderer, scene, theme, quality) {
   }
 
   // --- clouds
-  {
+  if (theme.clouds !== false) {
     const puffs = [];
     for (let k = 0; k < 26; k++) {
       const a = R.range(0, Math.PI * 2), r = R.range(150, 700);
@@ -899,7 +923,7 @@ export function buildWorld(renderer, scene, theme, quality) {
   }
 
   // --- distant mountains (pre-hazed colours, no fog)
-  {
+  if (theme.mountains) {
     const Mt = theme.mountains;
     const parts = [];
     const cone = new THREE.ConeGeometry(1, 1, 9, 1);
@@ -957,6 +981,36 @@ export function buildWorld(renderer, scene, theme, quality) {
     water.receiveShadow = true;
   }
 
+  // --- stars all around (space)
+  let starField = null;
+  if (theme.space) {
+    const n = 2600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const tints = ['#ffffff', '#cfe3ff', '#ffd6f5', '#fff2c2', '#bff7ff'].map((h) => new THREE.Color(h));
+    for (let i = 0; i < n; i++) {
+      const u = R.range(-1, 1), a = R.range(0, Math.PI * 2), r = Math.sqrt(1 - u * u);
+      pos[i * 3] = Math.cos(a) * r * 1500; pos[i * 3 + 1] = u * 1500; pos[i * 3 + 2] = Math.sin(a) * r * 1500;
+      const c3 = R.pick(tints).clone().multiplyScalar(R.range(0.8, 3));
+      col[i * 3] = c3.r; col[i * 3 + 1] = c3.g; col[i * 3 + 2] = c3.b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    starField = add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, toneMapped: false, fog: false, depthWrite: false })));
+    starField.frustumCulled = false;
+    starField.renderOrder = -9;
+    // soft nebula glows far away
+    const neb = TX.decal(256, 256, (g2) => {
+      const grd = g2.createRadialGradient(128, 128, 4, 128, 128, 128);
+      grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(0.4, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g2.fillStyle = grd; g2.fillRect(0, 0, 256, 256);
+    });
+    for (const [x, y, z, sc, col2] of [[-900, 300, -700, 900, '#ff4fd8'], [800, 200, -900, 1100, '#3f7bff'], [200, 500, 900, 800, '#8a5cff'], [-700, -200, 600, 700, '#3fe0ff']]) {
+      const sp = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: neb, color: col2, transparent: true, opacity: 0.35, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })));
+      sp.position.set(cx + x, y, cz + z); sp.scale.setScalar(sc);
+      sp.renderOrder = -8;
+    }
+  }
+
   // --- snowfall that follows the camera
   let snow = null;
   if (theme.snowfall) {
@@ -992,6 +1046,7 @@ export function buildWorld(renderer, scene, theme, quality) {
     group, track, heightAt, trackDist, groundAt, startLights, sun, sky, crowd, lake, theme,
     update(dt, t, camera, focus) {
       sky.position.copy(camera.position);
+      if (starField) starField.position.copy(camera.position);
       if (focus) {
         sun.position.set(focus.x + SUN_DIR.x * 120, focus.y + SUN_DIR.y * 120, focus.z + SUN_DIR.z * 120);
         sun.target.position.set(focus.x, focus.y, focus.z);

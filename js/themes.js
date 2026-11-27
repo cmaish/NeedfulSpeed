@@ -610,6 +610,211 @@ function decorateSnow(W) {
   ]), 9, -0.95, 1.3);
 }
 
+// ------------------------------------------------------------------ STARRY SPACE
+function decorateSpace(W) {
+  const { R, part, mergeParts, instanced, vcMat, add, track, cx, cz, avgR, updaters, trackDist } = W;
+  const sph = new THREE.SphereGeometry(1, 16, 12);
+  const glow = (h, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(h).multiplyScalar(k), toneMapped: false });
+  const yAt = (x, z) => { const i = track.nearest(x, z); return track.py[i]; };
+
+  // floating asteroids of all sizes
+  const rocks = [];
+  for (let k = 0; k < 260; k++) {
+    const a = R.range(0, Math.PI * 2), r = R.range(avgR * 0.15, avgR * 3);
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    const d = trackDist(x, z);
+    const y = R.range(-45, 55);
+    const s = R.next() < 0.08 ? R.range(8, 16) : R.range(0.8, 4.5);
+    if (d < 14 + s && Math.abs(y) < 25) continue;
+    rocks.push({ x, y, z, rx: R.range(0, 3), ry: R.range(0, 6), s: [s * R.range(0.8, 1.3), s, s * R.range(0.8, 1.2)], c: new THREE.Color().setHSL(R.range(0.68, 0.78), 0.18, R.range(0.42, 0.62)) });
+  }
+  instanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), rocks, { chunk: 250 });
+
+  // glowing crystals near the road
+  const crys = [];
+  for (let k = 0; k < 70; k++) {
+    const sp = W.randSpot(12, 40, 1); if (!sp) continue;
+    crys.push({ x: sp[0], y: yAt(sp[0], sp[1]) + R.range(-6, 3), z: sp[1], rx: R.range(-0.4, 0.4), ry: R.range(0, 6), s: [R.range(0.5, 1), R.range(1.5, 3), R.range(0.5, 1)], c: new THREE.Color(R.pick(['#ff4fd8', '#3fe0ff', '#ffd23f', '#7cff6b'])) });
+  }
+  instanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.1, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.55 }), crys);
+
+  // planets
+  const planet = (r, cols, bands, x, y, z, ring) => {
+    const g = new THREE.SphereGeometry(r, 48, 32);
+    const p = g.attributes.position, col = [];
+    const C = cols.map((h) => new THREE.Color(h)), tmp = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const lat = p.getY(i) / r;
+      const t = (Math.sin(lat * bands + Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3) * 0.3) + 1) / 2;
+      tmp.copy(C[0]).lerp(C[1], t).lerp(C[2], Math.max(0, Math.sin(lat * bands * 0.5)) * 0.4);
+      col.push(tmp.r, tmp.g, tmp.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, fog: false, emissive: C[0], emissiveIntensity: 0.18 })));
+    m.position.set(cx + x, y, cz + z);
+    if (ring) {
+      const rg = new THREE.RingGeometry(r * 1.35, r * 2.25, 120, 6);
+      const rp = rg.attributes.position, rc = [];
+      for (let i = 0; i < rp.count; i++) {
+        const d = Math.hypot(rp.getX(i), rp.getY(i)) / r;
+        tmp.copy(C[2]).lerp(C[1], (Math.sin(d * 14) + 1) / 2);
+        rc.push(tmp.r, tmp.g, tmp.b);
+      }
+      rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
+      const rm = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.85, fog: false, emissive: C[1], emissiveIntensity: 0.2 }));
+      rm.rotation.x = -Math.PI / 2 + 0.35; rm.rotation.y = 0.3;
+      m.add(rm);
+    }
+    updaters.push((dt) => { m.rotation.y += dt * 0.02; });
+    return m;
+  };
+  planet(150, ['#ffb36b', '#ff7ab8', '#ffe6b0'], 9, -650, 170, -720, true);
+  planet(75, ['#3fb8ff', '#59d65a', '#ffffff'], 4, 720, 280, -260, false);
+  const moon = planet(55, ['#d9d6ea', '#b9b4d0', '#ffffff'], 2, 320, 400, 680, false);
+  for (let k = 0; k < 14; k++) {
+    const u = R.range(-0.8, 0.8), a = R.range(0, 6.28), rr = Math.sqrt(1 - u * u);
+    const c = new THREE.Mesh(sph, new THREE.MeshStandardMaterial({ color: '#9f9ab8', roughness: 1, fog: false }));
+    c.position.set(Math.cos(a) * rr * 53, u * 53, Math.sin(a) * rr * 53);
+    c.scale.setScalar(R.range(4, 10)); c.scale.y *= 0.35;
+    c.lookAt(0, 0, 0); c.rotateX(Math.PI / 2);
+    moon.add(c);
+  }
+
+  // friendly UFOs with aliens and tractor beams
+  const ufoGeo = mergeParts([
+    part(sph, '#c9d3e8', [0, 0, 0], [0, 0, 0], [3.4, 0.7, 3.4]),
+    part(new THREE.TorusGeometry(3.2, 0.22, 8, 40).rotateX(Math.PI / 2), '#8a5cff', [0, -0.05, 0]),
+    part(sph, '#3fd16a', [0, 0.9, 0], [0, 0, 0], [0.9, 0.85, 0.9]),
+    part(sph, '#ffffff', [-0.32, 1.1, 0.68], [0, 0, 0], 0.24), part(sph, '#ffffff', [0.32, 1.1, 0.68], [0, 0, 0], 0.24),
+    part(sph, '#111122', [-0.32, 1.1, 0.86], [0, 0, 0], 0.12), part(sph, '#111122', [0.32, 1.1, 0.86], [0, 0, 0], 0.12),
+    part(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 5), '#3fd16a', [-0.35, 1.9, 0], [0, 0, 0.3]),
+    part(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 5), '#3fd16a', [0.35, 1.9, 0], [0, 0, -0.3]),
+    part(sph, '#ffd23f', [-0.47, 2.25, 0], [0, 0, 0], 0.14), part(sph, '#ffd23f', [0.47, 2.25, 0], [0, 0, 0], 0.14),
+  ]);
+  const domeMat = new THREE.MeshPhysicalMaterial({ color: '#bfeaff', roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false });
+  const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fffd4').multiplyScalar(1.5), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+  for (let k = 0; k < 4; k++) {
+    const s0 = (k / 4) * track.length + 60;
+    const side = k % 2 ? 1 : -1;
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(ufoGeo, vcMat({ roughness: 0.3, metalness: 0.3 })));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+    dome.position.y = 0.3; g.add(dome);
+    const lights = [];
+    for (let j = 0; j < 10; j++) {
+      const a = (j / 10) * Math.PI * 2;
+      const l = new THREE.Mesh(sph, glow(['#ff4fd8', '#3fe0ff', '#ffd23f'][j % 3]));
+      l.position.set(Math.cos(a) * 3.0, -0.25, Math.sin(a) * 3.0); l.scale.setScalar(0.2);
+      g.add(l); lights.push(l);
+    }
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(3.2, 12, 24, 1, true).translate(0, -6, 0), beamMat);
+    beam.position.y = -0.4; g.add(beam);
+    add(g);
+    const base = track.pointAt(s0, side * 22, {});
+    const ph = R.range(0, 6);
+    updaters.push((dt, t) => {
+      g.position.set(base.x + Math.sin(t * 0.3 + ph) * 6, base.y + 11 + Math.sin(t * 1.2 + ph) * 1.2, base.z + Math.cos(t * 0.3 + ph) * 6);
+      g.rotation.y = t * 0.8;
+      lights.forEach((l, j) => l.scale.setScalar(0.14 + 0.1 * Math.max(0, Math.sin(t * 6 + j))));
+    });
+  }
+
+  // rockets that blast off now and then
+  const rocketGeo = mergeParts([
+    part(new THREE.CylinderGeometry(1.1, 1.1, 7, 20), '#f4f6ff', [0, 3.5, 0]),
+    part(new THREE.ConeGeometry(1.1, 2.6, 20), '#ff3b4e', [0, 8.3, 0]),
+    part(new THREE.TorusGeometry(1.12, 0.12, 8, 24).rotateX(Math.PI / 2), '#3f6bff', [0, 6.2, 0]),
+    part(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 16).rotateX(Math.PI / 2), '#3fb8ff', [0, 5, 1.1]),
+    ...[0, 1, 2, 3].map((k) => part(W.roundedBox(0.2, 2.2, 1.4, 0.06), '#ff3b4e', [Math.cos((k * Math.PI) / 2) * 1.5, 1.0, Math.sin((k * Math.PI) / 2) * 1.5], [0, -(k * Math.PI) / 2, 0])),
+  ]);
+  const padGeo = mergeParts([
+    part(new THREE.DodecahedronGeometry(1, 0), '#6d6488', [0, -2.4, 0], [0, 0, 0], [5, 2.6, 5]),
+    part(new THREE.CylinderGeometry(3, 3, 0.4, 24), '#d9d6ea', [0, -0.2, 0]),
+  ]);
+  for (let k = 0; k < 3; k++) {
+    const sp = W.landmark(6, { minTrack: 24, maxTrack: 50 }); if (!sp) continue;
+    const y0 = yAt(sp[0], sp[1]) - 2;
+    const pad = add(new THREE.Mesh(padGeo, vcMat({ roughness: 0.8, flatShading: true })));
+    pad.position.set(sp[0], y0, sp[1]);
+    const rocket = add(new THREE.Mesh(rocketGeo, vcMat({ roughness: 0.3 })));
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4, 16).rotateX(Math.PI), glow('#ffb347', 4));
+    flame.position.y = -2; rocket.add(flame);
+    let t0 = R.range(2, 10), phase = 0, y = 0, v = 0;
+    updaters.push((dt, t) => {
+      t0 -= dt;
+      if (phase === 0 && t0 < 0) { phase = 1; t0 = 1.2; }
+      else if (phase === 1 && t0 < 0) { phase = 2; v = 2; }
+      else if (phase === 2) { v += dt * 18; y += v * dt; if (y > 260) { phase = 0; y = 0; v = 0; t0 = R.range(8, 14); } }
+      flame.visible = phase > 0;
+      flame.scale.set(1, phase === 1 ? 0.4 + Math.random() * 0.2 : 0.9 + Math.random() * 0.3, 1);
+      const shake = phase === 1 ? (Math.random() - 0.5) * 0.12 : 0;
+      rocket.position.set(sp[0] + shake, y0 + y, sp[1]);
+    });
+  }
+
+  // satellites circling high above
+  const satGeo = mergeParts([
+    part(W.roundedBox(1.6, 1.6, 2.2, 0.2), '#e6e9ee'),
+    part(W.roundedBox(4.5, 0.08, 1.6, 0.04), '#2f6bff', [3.2, 0, 0]),
+    part(W.roundedBox(4.5, 0.08, 1.6, 0.04), '#2f6bff', [-3.2, 0, 0]),
+    part(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 5), '#cccccc', [0, 1.4, 0]),
+    part(sph, '#ff4fd8', [0, 2.2, 0], [0, 0, 0], 0.25),
+  ]);
+  for (let k = 0; k < 2; k++) {
+    const m = add(new THREE.Mesh(satGeo, vcMat({ roughness: 0.3, metalness: 0.5 })));
+    const r = avgR * (1.1 + k * 0.5), h = 70 + k * 30, sp = 0.05 + k * 0.03;
+    updaters.push((dt, t) => { const a = t * sp + k * 3; m.position.set(cx + Math.cos(a) * r, h, cz + Math.sin(a) * r); m.rotation.set(t * 0.2, a, 0.3); });
+  }
+
+  // little aliens waving from rocks by the road
+  const alien = mergeParts([
+    part(new THREE.DodecahedronGeometry(1, 0), '#7a6f9a', [0, -0.9, 0], [0, 0, 0], [1.7, 0.9, 1.7]),
+    part(sph, '#4fe06a', [0, 0.6, 0], [0, 0, 0], [0.7, 0.85, 0.7]),
+    part(sph, '#ffffff', [-0.25, 0.9, 0.55], [0, 0, 0], 0.2), part(sph, '#ffffff', [0.25, 0.9, 0.55], [0, 0, 0], 0.2),
+    part(sph, '#151520', [-0.25, 0.9, 0.72], [0, 0, 0], 0.1), part(sph, '#151520', [0.25, 0.9, 0.72], [0, 0, 0], 0.1),
+    part(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 5), '#4fe06a', [-0.25, 1.65, 0], [0, 0, 0.3]),
+    part(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 5), '#4fe06a', [0.25, 1.65, 0], [0, 0, -0.3]),
+    part(sph, '#ff4fd8', [-0.35, 1.95, 0], [0, 0, 0], 0.13), part(sph, '#ff4fd8', [0.35, 1.95, 0], [0, 0, 0], 0.13),
+    part(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 6), '#4fe06a', [0.75, 0.9, 0.1], [0, 0, -0.9]),
+  ]);
+  const aliens = [];
+  for (let k = 0; k < 18; k++) {
+    const sp = W.randSpot(13, 24, 2); if (!sp) continue;
+    const q = track.nearest(sp[0], sp[1]);
+    aliens.push({ x: sp[0], y: track.py[q] + R.range(-0.5, 2.5), z: sp[1], ry: Math.atan2(track.px[q] - sp[0], track.pz[q] - sp[1]), ph: R.range(0, 6), s: R.range(1.1, 1.5) });
+  }
+  const am = add(new THREE.InstancedMesh(alien, vcMat({ roughness: 0.4 }), aliens.length));
+  am.castShadow = true;
+  const o = new THREE.Object3D();
+  updaters.push((dt, t) => {
+    aliens.forEach((a, k) => {
+      o.position.set(a.x, a.y + Math.sin(t * 1.4 + a.ph) * 0.4, a.z);
+      o.rotation.set(0, a.ry, Math.sin(t * 5 + a.ph) * 0.08);
+      o.scale.setScalar(a.s); o.updateMatrix(); am.setMatrixAt(k, o.matrix);
+    });
+    am.instanceMatrix.needsUpdate = true;
+  });
+
+  // shooting stars
+  const streakMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(4), toneMapped: false, transparent: true, opacity: 0.9, fog: false });
+  for (let k = 0; k < 3; k++) {
+    const m = add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 40), streakMat));
+    let life = R.range(0, 4), dir = new THREE.Vector3(), from = new THREE.Vector3();
+    updaters.push((dt) => {
+      life -= dt;
+      if (life < 0) {
+        life = R.range(2.5, 6);
+        const a = R.range(0, 6.28);
+        from.set(cx + Math.cos(a) * 500, R.range(150, 320), cz + Math.sin(a) * 500);
+        dir.set(-Math.cos(a) + R.range(-0.4, 0.4), -0.25, -Math.sin(a) + R.range(-0.4, 0.4)).normalize();
+        m.position.copy(from); m.lookAt(from.clone().add(dir));
+      }
+      m.position.addScaledVector(dir, dt * 380);
+      m.visible = life > 1.2;
+    });
+  }
+}
+
 // ------------------------------------------------------------------ registry
 export const THEMES = [
   {
@@ -670,5 +875,24 @@ export const THEMES = [
     tunnelStyle: { inner: '#7fc8ff', outer: '#f4f8ff', portal: '#a9d6ff', lights: ['#9ff0ff', '#c8a8ff', '#ffffff', '#7fd6ff'] },
     snowfall: true,
     decorate: decorateSnow,
+  },
+  {
+    id: 'space', name: 'Starry Space', emoji: '🪐', seed: 4242,
+    card: 'linear-gradient(160deg, #0b0630 0%, #3a1a8a 55%, #ff4fd8 100%)',
+    track: [[0, 0, 0], [70, 0, 0], [116, 6, -13], [135, 16, -71], [108, 22, -102], [49, 14, -107], [13, 6, -145], [-15, 10, -171],
+      [-86, 20, -166], [-105, 14, -127], [-103, 6, -74], [-120, 4, -27], [-108, 0, 5], [-55, 0, 18]],
+    ramps: [76, 314, 518, 715], boosts: [44, 250, 300, 460], tunnel: [600, 680],
+    space: true, gravity: 15,
+    sky: { top: '#05021a', mid: '#251060', bottom: '#05021a', fog: '#1d0e4a', sun: '#ffffff' },
+    fogNear: 450, fogFar: 2600,
+    envGround: '#2a1660', hemi: ['#c8b8ff', '#3a1f7a', 1.25], sun: ['#fff6ee', 2.7],
+    road: { base: '#251a52', fine: ['#221849', '#2a1f5c', '#20164a', '#2e2264'], coarse: ['#ffffff', '#9ff0ff', '#ffd6f5'], coarseN: 700, coarseSize: 3, edge: '#7fe9ff', dash: '#ffd23f', glow: 2.6 },
+    curb: ['#ff4fd8', '#3fe0ff'], edgeGlow: 1.5,
+    bumper: ['#ff4fd8', '#2a1f5c', '#3fe0ff', '#2a1f5c', '#ffd23f', '#2a1f5c', '#7cff6b', '#2a1f5c'],
+    clouds: false, hotAir: false,
+    stand: ['#8a5cff', '#3a2a7a', '#ff4fd8'], chevron: '#8a5cff', rampSide: '#8a5cff',
+    bunting: ['#ff4fd8', '#3fe0ff', '#ffd23f', '#7cff6b'],
+    tunnelStyle: { rings: true, lights: ['#ff4fd8', '#3fe0ff', '#ffd23f', '#7cff6b', '#8a5cff'] },
+    decorate: decorateSpace,
   },
 ];

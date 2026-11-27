@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildWorld, HALF_W, makeEnvironment, makeSky } from './world.js';
 import { THEMES } from './themes.js';
-import { Stars, Gifts, Blocks, Balls, BalloonGates, propSlots } from './props.js';
+import { Stars, Gifts, Blocks, Balls, BalloonGates, CarWash, propSlots } from './props.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { makeFx, RainbowTrail, Skids } from './particles.js';
 import { Post } from './post.js';
@@ -101,8 +101,9 @@ async function loadWorld(i, withScreen = true) {
   const of = (k) => slots.filter((s) => s.kind === k);
   props = {
     stars: new Stars(world), gifts: new Gifts(world, of('gift')), blocks: new Blocks(world, of('blocks')),
-    balls: new Balls(world, of('balls')), gates: new BalloonGates(world, of('balloons')),
+    balls: new Balls(world, of('balls')), gates: new BalloonGates(world, of('balloons')), wash: new CarWash(world, of('wash')),
   };
+  sound.setTune(theme.id);
   skids.clear(); fx.clear();
   loadedTheme = theme;
   warmup(scene, camera);
@@ -253,7 +254,7 @@ class Racer {
         } else this.y = ground;
       }
       if (this.airborne) {
-        this.vy -= GRAV * dt; this.y += this.vy * dt;
+        this.vy -= (world.theme.gravity || GRAV) * dt; this.y += this.vy * dt;
         if (this.y <= ground && this.vy < 0) {
           this.y = ground; this.airborne = false;
           if (this.vy < -7) {
@@ -430,7 +431,7 @@ function setupRace(playerDef) {
     racers.push(r);
   });
   finishCount = 0; starCount = 0; boostCD = 0; power = null; tunnelSaid = false;
-  props.stars.reset(); props.gifts.reset(); props.blocks.reset(); props.balls.reset(); props.gates.reset();
+  props.stars.reset(); props.gifts.reset(); props.blocks.reset(); props.balls.reset(); props.gates.reset(); props.wash.reset();
   fx.clear(); skids.clear();
   world.startLights.set(0);
   buildProgressDots();
@@ -447,7 +448,7 @@ function readSteer() {
 }
 
 function updateRacers(dt) {
-  const finalLap = player && player.lap >= laps;
+  const finalLap = laps > 0 && player && player.lap >= laps;
   for (const r of racers) {
     let ctl;
     if (state.mode === 'countdown') ctl = { frozen: true };
@@ -471,7 +472,7 @@ function updateRacers(dt) {
   collide();
   if (state.mode === 'race' || state.mode === 'finish') {
     for (const r of racers) {
-      if (!r.finished && r.lap > laps) {
+      if (laps > 0 && !r.finished && r.lap > laps) {
         r.finished = true; r.order = ++finishCount;
         if (r.isPlayer) onPlayerFinish();
       }
@@ -559,6 +560,15 @@ const propHooks = {
     if (r.isPlayer || near(r, 40)) sound.kick();
     if (r.isPlayer && Math.random() < 0.4) toast(pickOne(['KICK!', 'BOING!', 'GOAL!']));
   },
+  wash(r) {
+    if (r.isPlayer) {
+      sound.squeaky();
+      toast(pickOne(['SQUEAKY CLEAN!', 'BUBBLES!', 'SPARKLY!']));
+      if (Math.random() < 0.5) sound.say(pickOne(['Squeaky clean!', 'Bubbles!', 'So shiny!']), { pitch: 1.5, interrupt: false });
+      r.model.kick(1.4); r.honk = 1;
+      for (let k = 0; k < 3; k++) setTimeout(() => fx.burst(r.x, r.y + 2, r.z, 10, 5, ['#ffffff', '#bff7ff', '#ffd6f5'], 0.2, 0.6), k * 180);
+    } else if (near(r, 30)) sound.squeaky(0.4);
+  },
   pop(r, b) {
     if (r.isPlayer || near(r, 40)) sound.balloonPop();
     fx.burst(b.x, b.y, b.z, 14, 6, ['#' + b.c.getHexString(), '#ffffff'], 0.22, 0.6);
@@ -572,6 +582,7 @@ function updateProps(dt) {
   props.blocks.update(dt, racers, propHooks.blocks);
   props.balls.update(dt, racers, propHooks.ball);
   props.gates.update(dt, T, racers, propHooks.pop);
+  props.wash.update(dt, T, racers, propHooks.wash);
   props.stars.update(dt, T);
 }
 
@@ -629,7 +640,7 @@ let lastLap = 0;
 function checkLaps() {
   if (!player) return;
   if (player.lap !== lastLap) {
-    if (player.lap > lastLap && player.lap >= 2 && player.lap <= laps) {
+    if (player.lap > lastLap && player.lap >= 2 && (laps === 0 || player.lap <= laps)) {
       const last_ = player.lap === laps;
       toast(last_ ? 'LAST LAP!' : `LAP ${player.lap}!`);
       sound.lap();
@@ -707,7 +718,7 @@ function chaseCam(dt, r, k = 0) {
   cam.fly = damp(cam.fly || 0, r.flying ? 1 : 0, 2, dt);
   dist += cam.fly * 4; h += cam.fly * 1.5;
   // inside the tunnel keep the camera under the roof
-  if (track.inTunnel(r.s, 6)) h = Math.min(h, 5.6);
+  if (track.inTunnel(r.s, 6) && !world.theme.tunnelStyle.rings) h = Math.min(h, 5.6);
   const baseY = r.airborne ? lerp(r.groundY, r.y, 0.55) : r.flying ? lerp(r.groundY, r.y, 0.8) : r.y;
   cam.y = damp(cam.y ?? baseY, baseY, r.airborne ? 5 : 8, dt);
   setCam(r.x - fx_ * dist, cam.y + h, r.z - fz_ * dist, r.x + fx_ * 5, cam.y + 0.5 + (r.scale - 1) * 1.5 + cam.fly * 3, r.z + fz_ * 5, dt, k);
@@ -1038,9 +1049,9 @@ function updateHud(dt) {
   const L = track.length;
   const place = rankedRacers().indexOf(player) + 1;
   $('pos').innerHTML = `${place}<small>${ord(place)}</small>`;
-  $('lap').textContent = `🏁 ${clamp(player.lap, 1, laps)}/${laps}`;
+  $('lap').textContent = laps ? `🏁 ${clamp(player.lap, 1, laps)}/${laps}` : `🏁 ${Math.max(1, player.lap)} ∞`;
   for (const r of racers) {
-    const f = r.finished ? 1 : clamp((r.progress - L) / (laps * L), 0, 1);
+    const f = r.finished ? 1 : laps ? clamp((r.progress - L) / (laps * L), 0, 1) : r.s / L;
     r.dot.style.left = (f * 100).toFixed(2) + '%';
   }
   const p = clamp(1 - boostCD / BOOST_COOLDOWN, 0, 1);
@@ -1195,7 +1206,7 @@ function bindInput() {
     if (k === 'arrowup' || k === 'w' || k === 'shift' || k === 'b') playerBoost();
     if (state.mode === 'select' && k === 'arrowleft') selectCar(selIdx - 1);
     if (state.mode === 'select' && k === 'arrowright') selectCar(selIdx + 1);
-    if (state.mode === 'worlds' && ['1', '2', '3'].includes(k)) pickWorld(+k - 1);
+    if (state.mode === 'worlds' && ['1', '2', '3', '4'].includes(k)) pickWorld(+k - 1);
     if (k === 'enter') {
       if (state.mode === 'title') $('playBtn').click();
       else if (state.mode === 'select') $('goBtn').click();
@@ -1394,7 +1405,7 @@ async function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 
-  if (params.has('laps')) laps = clamp(+params.get('laps') || 3, 1, 9);
+  if (params.has('laps')) laps = clamp(+params.get('laps'), 0, 9);
   if (params.has('select')) goSelect();
   if (params.has('go')) startRace();
 

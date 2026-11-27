@@ -30,8 +30,9 @@ export class Stars {
       else for (const l of [-4.5, 0, 4.5]) add(s + 4, l);
     }
     for (const r of track.ramps) {
-      const v = 30, vy = v * (r.h / r.len) + 4.5, g = 32;
-      for (let j = 1; j <= 6; j++) { const t = j * 0.1; add(r.s + r.len + v * t, 0, r.h + vy * t - 0.5 * g * t * t + 1.1); }
+      const v = 30, vy = v * (r.h / r.len) + 4.5, g = world.theme.gravity || 32;
+      const n = g < 25 ? 9 : 6, dtj = g < 25 ? 0.13 : 0.1;
+      for (let j = 1; j <= n; j++) { const t = j * dtj; add(r.s + r.len + v * t, 0, r.h + vy * t - 0.5 * g * t * t + 1.1); }
     }
     this.list = list;
     this.bonus = [];
@@ -98,7 +99,7 @@ export class Stars {
 export function propSlots(track) {
   const slots = [];
   for (let s = 95; s < track.length - 40; s += 36) if (!track.busy(s, 14)) slots.push(s);
-  const kinds = ['gift', 'blocks', 'balloons', 'balls'];
+  const kinds = ['gift', 'blocks', 'wash', 'balloons', 'balls'];
   return slots.map((s, i) => ({ s, kind: kinds[i % kinds.length] }));
 }
 
@@ -214,7 +215,7 @@ export class Blocks {
         if (Math.abs(this.track.sDelta(r.s, t.s)) > 8) continue;
         let hits = 0;
         for (const b of t.blocks) {
-          if (b.state === 1) continue;
+          if (b.state === 1 || b.state === 3) continue;
           if ((r.x - b.x) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.6) ** 2 && Math.abs(r.y + 1 - b.y) < 2.6) { this.launch(b, r); hits++; }
         }
         if (hits) {
@@ -224,8 +225,9 @@ export class Blocks {
         }
       }
     }
-    const G = 30;
+    const G = 30 * (this.world.theme.gravity || 32) / 32;
     this.blocks.forEach((b, i) => {
+      if (b.state === 1 && b.y < b.home.y - 80) b.state = 3; // drifted off into space
       if (b.state === 1) {
         b.vy -= G * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -246,7 +248,7 @@ export class Blocks {
       }
       o3.position.set(b.x, b.y, b.z);
       o3.rotation.set(b.rx, b.ry, b.rz);
-      o3.scale.setScalar(1);
+      o3.scale.setScalar(b.state === 3 ? 0 : 1);
       o3.updateMatrix();
       this.mesh.setMatrixAt(i, o3.matrix);
     });
@@ -309,7 +311,7 @@ export class Balls {
       }
       const moving = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz > 0.01 || b.y > b.home.y + 0.05;
       if (moving) {
-        b.vy -= 26 * dt;
+        b.vy -= 26 * ((this.world.theme.gravity || 32) / 32) * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
         const g = this.world.groundAt(b.x, b.z) + Rb;
         if (b.y < g) { b.y = g; b.vy = b.vy < -2.5 ? -b.vy * 0.6 : 0; }
@@ -375,6 +377,110 @@ export class BalloonGates {
       o3.updateMatrix();
       this.mesh.setMatrixAt(i, o3.matrix);
     });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ------------------------------------------------------------------ bubble car wash
+export class CarWash {
+  constructor(world, slots) {
+    this.track = world.track;
+    const g = world.group;
+    this.arches = [];
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#4fc3ff', roughness: 0.35 });
+    const signTex = TX.decal(512, 128, (c) => {
+      c.fillStyle = '#ffffff'; TX.roundRect(c, 6, 6, 500, 116, 40); c.fill();
+      c.lineWidth = 10; c.strokeStyle = '#3fb8ff'; c.stroke();
+      TX.outlinedText(c, 'BUBBLE WASH', 256, 68, 70, '#ff4f9a', '#ffffff', 12);
+    });
+    // fluffy striped brush: a fat cylinder with rainbow rings
+    const brushGeo = new THREE.CylinderGeometry(1.15, 1.15, 4.4, 18, 12);
+    const bp = brushGeo.attributes.position, bc = [];
+    const rb = ['#ff4b5c', '#ffd23f', '#59d65a', '#3fb8ff', '#a066ff'].map((h) => new THREE.Color(h));
+    for (let i = 0; i < bp.count; i++) {
+      const a = Math.atan2(bp.getZ(i), bp.getX(i));
+      const wob = 1 + Math.sin(a * 9) * 0.08 + Math.sin(bp.getY(i) * 6) * 0.05;
+      bp.setX(i, bp.getX(i) * wob); bp.setZ(i, bp.getZ(i) * wob);
+      const c = rb[Math.max(0, Math.floor((bp.getY(i) + 2.25) * 1.2)) % rb.length];
+      bc.push(c.r, c.g, c.b);
+    }
+    brushGeo.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+    brushGeo.computeVertexNormals();
+    const brushMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    for (const sl of slots) {
+      const p = this.track.pointAt(sl.s, 0, {});
+      const arch = new THREE.Group();
+      arch.position.set(p.x, p.y, p.z); arch.rotation.y = p.ang;
+      for (const sx of [-1, 1]) {
+        const post = new THREE.Mesh(roundedBox(1.2, 7.6, 1.8, 0.3, 2), frameMat);
+        post.position.set(sx * 11.2, 3.8, 0); post.castShadow = true; arch.add(post);
+      }
+      const beam = new THREE.Mesh(roundedBox(23.6, 1.5, 1.8, 0.4, 2), frameMat);
+      beam.position.set(0, 7.6, 0); beam.castShadow = true; arch.add(beam);
+      for (const face of [-1, 1]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshStandardMaterial({ map: signTex, transparent: true, roughness: 0.4 }));
+        sign.position.set(0, 7.6, face * 0.92); sign.rotation.y = face > 0 ? 0 : Math.PI;
+        arch.add(sign);
+      }
+      const brushes = [];
+      for (const sx of [-1, 1]) {
+        const b = new THREE.Mesh(brushGeo, brushMat);
+        b.position.set(sx * 7.4, 2.35, 0); b.castShadow = true;
+        arch.add(b); brushes.push(b);
+      }
+      const top = new THREE.Mesh(brushGeo, brushMat);
+      top.rotation.z = Math.PI / 2; top.scale.set(0.7, 3.0, 0.7); top.position.set(0, 6.2, 0);
+      arch.add(top); brushes.push(top);
+      g.add(arch);
+      this.arches.push({ s: sl.s, x: p.x, y: p.y, z: p.z, ang: p.ang, brushes, top, cd: new Map() });
+    }
+    // shared pool of rainbow-sheen bubbles
+    this.max = 220;
+    this.bubbles = [];
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshPhysicalMaterial({
+      color: '#ffffff', roughness: 0, metalness: 0, transparent: true, opacity: 0.5, iridescence: 1, iridescenceIOR: 1.3, emissive: '#bfe9ff', emissiveIntensity: 0.15,
+      envMapIntensity: 2.2, depthWrite: false,
+    }), this.max);
+    this.mesh.count = 0; this.mesh.frustumCulled = false;
+    g.add(this.mesh);
+    this.drip = 0;
+  }
+  spawn(x, y, z, n, spread = 2.5, up = 2, bvx = 0, bvz = 0) {
+    for (let i = 0; i < n; i++) {
+      if (this.bubbles.length >= this.max) this.bubbles.shift();
+      this.bubbles.push({ x: x + (Math.random() - 0.5) * spread * 2, y: y + Math.random() * 1.5, z: z + (Math.random() - 0.5) * spread * 2,
+        vx: bvx * (0.6 + Math.random() * 0.4) + (Math.random() - 0.5) * 2, vy: up * (0.5 + Math.random()), vz: bvz * (0.6 + Math.random() * 0.4) + (Math.random() - 0.5) * 2, life: 0, max: 1.8 + Math.random() * 1.8, s: 0.22 + Math.random() * 0.42, ph: Math.random() * 6 });
+    }
+  }
+  reset() { this.bubbles.length = 0; }
+  update(dt, t, racers, onWash) {
+    for (const a of this.arches) {
+      a.brushes[0].rotation.y += dt * 9; a.brushes[1].rotation.y -= dt * 9;
+      a.top.rotation.x += dt * 7;
+      // a gentle foam drip all the time
+      if (Math.random() < dt * 6) this.spawn(a.x, a.y + 6.5, a.z, 1, 6, -0.6);
+      for (const r of racers) {
+        if (Math.abs(this.track.sDelta(a.s, r.s)) > 2.2) continue;
+        const last = a.cd.get(r) || -9;
+        if (t - last < 2) continue;
+        a.cd.set(r, t);
+        this.spawn(r.x, r.y + 1.5, r.z, r.isPlayer ? 32 : 10, 2.0, 3, Math.sin(r.heading) * r.speed, Math.cos(r.heading) * r.speed);
+        onWash(r, a);
+      }
+    }
+    const ps = this.bubbles;
+    for (let i = ps.length - 1; i >= 0; i--) { ps[i].life += dt; if (ps[i].life > ps[i].max) ps.splice(i, 1); }
+    let n = 0;
+    for (const b of ps) {
+      const dr = Math.exp(-0.9 * dt);
+      b.vy += 0.6 * dt; b.vx *= dr; b.vz *= dr;
+      b.x += (b.vx + Math.sin(t * 2 + b.ph) * 0.4) * dt; b.y += b.vy * dt * 0.6; b.z += b.vz * dt;
+      const k = b.life / b.max;
+      const sc = b.s * Math.min(1, b.life * 4) * (k > 0.9 ? 1 + (k - 0.9) * 4 : 1);
+      o3.position.set(b.x, b.y, b.z); o3.rotation.set(0, 0, 0); o3.scale.setScalar(k > 0.97 ? 0 : sc);
+      o3.updateMatrix(); this.mesh.setMatrixAt(n++, o3.matrix);
+    }
+    this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
