@@ -1,0 +1,292 @@
+// Every sound is synthesised live with WebAudio, so the game ships with no audio files.
+import { storage } from './util.js';
+
+const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+
+// Original cheerful loop (8 bars of eighth notes), chord roots per bar.
+const MEL = [
+  [76, null, 79, 76, 72, null, 74, 76],
+  [76, null, 72, null, 69, null, 72, 74],
+  [77, null, 81, 77, 72, null, 74, 77],
+  [79, null, 74, null, 71, 74, 79, null],
+  [84, null, 79, 76, 79, null, 76, 72],
+  [76, 74, 72, null, 69, null, 72, null],
+  [77, null, 76, 74, 79, null, 77, 74],
+  [72, null, 76, null, 79, null, 84, null],
+];
+const ROOT = [48, 45, 41, 43, 48, 45, 41, 48];
+const CHORD = [[0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7]];
+const BPM = 132;
+
+const ENGINES = {
+  vroom: { base: 52, k: 3.4, type: 'sawtooth', vol: 1 },
+  buzz: { base: 120, k: 3.0, type: 'sawtooth', vol: 0.8, vib: 26 },
+  choo: { base: 46, k: 1.6, type: 'square', vol: 0.9, chug: true },
+  stomp: { base: 38, k: 2.4, type: 'sawtooth', vol: 1.3 },
+  siren: { base: 48, k: 2.8, type: 'sawtooth', vol: 1 },
+  jingle: { base: 60, k: 3.0, type: 'triangle', vol: 1.3 },
+  wee: { base: 55, k: 3.3, type: 'sawtooth', vol: 1 },
+  moo: { base: 34, k: 1.8, type: 'square', vol: 0.9, chug: true },
+};
+
+export class Sound {
+  constructor() {
+    this.ctx = null;
+    this.musicOn = storage.get('music', true);
+    this.voiceOn = storage.get('voice', true);
+    this.engineKind = 'vroom';
+    this.voice = null;
+  }
+  init() {
+    if (this.ctx) { this.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const c = (this.ctx = new AC());
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    comp.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = 0.9; this.master.connect(comp);
+    this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
+    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? 0.22 : 0; this.mus.connect(this.master);
+    const len = c.sampleRate;
+    this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.setupEngine();
+    this.startMusic();
+    this.pickVoice();
+    if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => this.pickVoice();
+  }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
+  get now() { return this.ctx ? this.ctx.currentTime : 0; }
+
+  setMusic(on) {
+    this.musicOn = on; storage.set('music', on);
+    if (this.ctx) this.mus.gain.setTargetAtTime(on ? 0.22 : 0, this.ctx.currentTime, 0.1);
+  }
+  setVoice(on) { this.voiceOn = on; storage.set('voice', on); }
+
+  // ---------------------------------------------------------------- primitives
+  tone(o) {
+    const c = this.ctx; if (!c) return;
+    const t0 = c.currentTime + (o.t || 0);
+    const dur = o.dur ?? 0.2, rel = o.rel ?? 0.08, vol = o.vol ?? 0.3, att = o.att ?? 0.006;
+    const osc = c.createOscillator();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(o.f, t0);
+    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t0 + (o.glide ?? dur));
+    if (o.f3) osc.frequency.exponentialRampToValueAtTime(o.f3, t0 + dur);
+    let lfo;
+    if (o.vib) {
+      lfo = c.createOscillator(); lfo.frequency.value = o.vib[0];
+      const lg = c.createGain(); lg.gain.value = o.vib[1];
+      lfo.connect(lg).connect(osc.frequency);
+      lfo.start(t0); lfo.stop(t0 + dur + rel + 0.05);
+    }
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + att);
+    g.gain.setValueAtTime(vol, t0 + Math.max(att, dur));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + rel);
+    let node = osc;
+    if (o.filter) {
+      const f = c.createBiquadFilter();
+      f.type = o.filter[0]; f.frequency.setValueAtTime(o.filter[1], t0); f.Q.value = o.filter[2] || 1;
+      if (o.filter[3]) f.frequency.exponentialRampToValueAtTime(o.filter[3], t0 + dur);
+      osc.connect(f); node = f;
+    }
+    node.connect(g).connect(o.dest || this.sfx);
+    osc.start(t0); osc.stop(t0 + dur + rel + 0.05);
+  }
+  noise(o) {
+    const c = this.ctx; if (!c) return;
+    const t0 = c.currentTime + (o.t || 0);
+    const dur = o.dur ?? 0.2, vol = o.vol ?? 0.2;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = o.ft || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t0); f.Q.value = o.q || 1;
+    if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + (o.att ?? 0.01));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(o.dest || this.sfx);
+    src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.05);
+  }
+
+  // ---------------------------------------------------------------- horns
+  horn(kind, vol = 1) {
+    if (!this.ctx) return;
+    const v = (x) => x * vol;
+    switch (kind) {
+      case 'vroom':
+        for (const [t, a, b] of [[0, 70, 260], [0.38, 90, 330]]) {
+          this.tone({ type: 'sawtooth', f: a, f2: b, t, dur: 0.3, rel: 0.12, vol: v(0.22), filter: ['lowpass', 500, 2, 2200] });
+          this.tone({ type: 'square', f: a / 2, f2: b / 2, t, dur: 0.3, rel: 0.12, vol: v(0.12), filter: ['lowpass', 700, 1] });
+        }
+        break;
+      case 'buzz':
+        this.tone({ type: 'sawtooth', f: 210, f2: 250, dur: 0.85, vol: v(0.2), vib: [28, 26], filter: ['bandpass', 900, 2] });
+        this.tone({ type: 'sawtooth', f: 216, f2: 255, dur: 0.85, vol: v(0.15), vib: [31, 22], filter: ['bandpass', 1400, 3] });
+        break;
+      case 'choo':
+        for (const [t, d] of [[0, 0.32], [0.42, 0.6]]) {
+          for (const f of [740, 932, 1109]) this.tone({ type: 'sine', f, f2: f * 1.03, t, dur: d, att: 0.04, rel: 0.12, vol: v(0.09) });
+          this.noise({ t, dur: d + 0.1, f: 1800, q: 1.5, vol: v(0.08), att: 0.04 });
+        }
+        break;
+      case 'stomp':
+        for (const f of [155, 196, 233]) this.tone({ type: 'sawtooth', f, f2: f * 0.97, dur: 0.75, att: 0.03, rel: 0.15, vol: v(0.12), filter: ['lowpass', 1600, 1.5] });
+        break;
+      case 'siren':
+        [960, 720, 960, 720].forEach((f, i) => this.tone({ type: 'triangle', f, t: i * 0.3, dur: 0.27, rel: 0.04, vol: v(0.22) }));
+        break;
+      case 'wee':
+        [[0, 900, 1450], [0.32, 1450, 900], [0.64, 900, 1450], [0.96, 1450, 900]].forEach(([t, a, b]) =>
+          this.tone({ type: 'square', f: a, f2: b, t, dur: 0.3, rel: 0.03, vol: v(0.09), filter: ['lowpass', 2600, 1] }));
+        break;
+      case 'jingle':
+        [84, 88, 91, 88, 89, 86, 84].forEach((n, i) => {
+          this.tone({ type: 'triangle', f: midi(n), t: i * 0.13, dur: 0.11, rel: 0.2, vol: v(0.22) });
+          this.tone({ type: 'sine', f: midi(n + 12), t: i * 0.13, dur: 0.05, rel: 0.25, vol: v(0.08) });
+        });
+        break;
+      case 'moo':
+        this.tone({ type: 'sawtooth', f: 150, f2: 128, f3: 96, dur: 1.0, att: 0.08, rel: 0.2, vol: v(0.28), vib: [5, 3], filter: ['lowpass', 500, 4, 900] });
+        this.tone({ type: 'sawtooth', f: 151, f2: 129, f3: 97, dur: 1.0, att: 0.08, rel: 0.2, vol: v(0.12), filter: ['bandpass', 700, 5] });
+        break;
+      default:
+        this.tone({ type: 'square', f: 420, dur: 0.15, vol: v(0.15) });
+        this.tone({ type: 'square', f: 420, t: 0.2, dur: 0.25, vol: v(0.15) });
+    }
+  }
+
+  // ---------------------------------------------------------------- effects
+  star(combo = 0) {
+    const f = midi(84 + ((combo * 2) % 14));
+    this.tone({ type: 'triangle', f, dur: 0.05, rel: 0.18, vol: 0.2 });
+    this.tone({ type: 'sine', f: f * 1.5, t: 0.06, dur: 0.06, rel: 0.25, vol: 0.14 });
+  }
+  boost() {
+    this.noise({ dur: 0.7, f: 400, f2: 3500, q: 1.2, vol: 0.3, att: 0.03 });
+    this.tone({ type: 'sawtooth', f: 180, f2: 900, dur: 0.45, rel: 0.2, vol: 0.12, filter: ['lowpass', 1500, 1] });
+  }
+  jump() { this.tone({ type: 'sine', f: 330, f2: 990, dur: 0.38, rel: 0.1, vol: 0.25 }); }
+  land() {
+    this.tone({ type: 'sine', f: 140, f2: 45, dur: 0.2, rel: 0.05, vol: 0.4 });
+    this.noise({ dur: 0.2, ft: 'lowpass', f: 600, vol: 0.2 });
+  }
+  bump() { this.tone({ type: 'sine', f: 190, f2: 330, dur: 0.28, rel: 0.08, vol: 0.28, vib: [16, 40] }); }
+  beep(go = false) {
+    this.tone({ type: 'square', f: go ? 880 : 440, dur: go ? 0.5 : 0.18, rel: 0.1, vol: 0.12, filter: ['lowpass', 3000, 1] });
+    this.tone({ type: 'sine', f: go ? 1760 : 880, dur: go ? 0.5 : 0.18, rel: 0.1, vol: 0.08 });
+  }
+  pop() { this.tone({ type: 'sine', f: 520, f2: 1250, dur: 0.07, rel: 0.05, vol: 0.25 }); }
+  whoosh() { this.noise({ dur: 0.4, f: 600, f2: 2400, q: 0.8, vol: 0.18, att: 0.05 }); }
+  lap() { [72, 76, 79, 84].forEach((n, i) => this.tone({ type: 'triangle', f: midi(n), t: i * 0.09, dur: 0.08, rel: 0.2, vol: 0.2 })); }
+  fanfare() {
+    const seq = [[67, 0, 0.14], [72, 0.15, 0.14], [76, 0.3, 0.14], [79, 0.45, 0.3], [76, 0.8, 0.14], [79, 0.95, 0.8]];
+    for (const [n, t, d] of seq) {
+      this.tone({ type: 'sawtooth', f: midi(n), t, dur: d, rel: 0.2, vol: 0.12, filter: ['lowpass', 2400, 1] });
+      this.tone({ type: 'square', f: midi(n - 12), t, dur: d, rel: 0.2, vol: 0.06, filter: ['lowpass', 1200, 1] });
+    }
+    for (const n of [72, 76, 79, 84]) this.tone({ type: 'triangle', f: midi(n), t: 0.95, dur: 0.9, rel: 0.4, vol: 0.07 });
+    this.cheer(0.4);
+  }
+  cheer(t = 0) {
+    for (let i = 0; i < 14; i++) this.noise({ t: t + i * 0.12 + Math.random() * 0.08, dur: 0.35, f: 1200 + Math.random() * 1800, q: 1.4, vol: 0.06 + Math.random() * 0.05, att: 0.05 });
+  }
+  thump() { this.tone({ type: 'sine', f: 90, f2: 40, dur: 0.15, rel: 0.05, vol: 0.3 }); }
+
+  // ---------------------------------------------------------------- engine
+  setupEngine() {
+    const c = this.ctx;
+    this.eg = c.createGain(); this.eg.gain.value = 0;
+    this.ef = c.createBiquadFilter(); this.ef.type = 'lowpass'; this.ef.frequency.value = 400; this.ef.Q.value = 2;
+    this.eo1 = c.createOscillator(); this.eo1.type = 'sawtooth'; this.eo1.frequency.value = 60;
+    this.eo2 = c.createOscillator(); this.eo2.type = 'square'; this.eo2.frequency.value = 30;
+    this.eAm = c.createGain(); this.eAm.gain.value = 1;
+    this.eLfo = c.createOscillator(); this.eLfo.frequency.value = 4;
+    this.eLfoG = c.createGain(); this.eLfoG.gain.value = 0;
+    this.eLfo.connect(this.eLfoG).connect(this.eAm.gain);
+    this.eVib = c.createOscillator(); this.eVib.frequency.value = 26;
+    this.eVibG = c.createGain(); this.eVibG.gain.value = 0;
+    this.eVib.connect(this.eVibG).connect(this.eo1.frequency);
+    this.eo1.connect(this.ef); this.eo2.connect(this.ef);
+    this.ef.connect(this.eAm).connect(this.eg).connect(this.sfx);
+    for (const o of [this.eo1, this.eo2, this.eLfo, this.eVib]) o.start();
+  }
+  setEngineKind(kind) { this.engineKind = kind; }
+  engine(speed, boost, on) {
+    if (!this.ctx) return;
+    const e = ENGINES[this.engineKind] || ENGINES.vroom;
+    const t = this.ctx.currentTime;
+    const f = e.base + speed * e.k + (boost ? 40 : 0);
+    this.eo1.type = e.type;
+    this.eo1.frequency.setTargetAtTime(f, t, 0.05);
+    this.eo2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
+    this.ef.frequency.setTargetAtTime(260 + speed * 28 + (boost ? 900 : 0), t, 0.08);
+    this.eLfo.frequency.setTargetAtTime(e.chug ? 1.5 + speed * 0.28 : 8, t, 0.1);
+    this.eLfoG.gain.setTargetAtTime(e.chug ? 0.85 : 0.08, t, 0.1);
+    this.eVibG.gain.setTargetAtTime(e.vib ? 18 : 0, t, 0.1);
+    const vol = on ? (0.045 + Math.min(speed, 45) * 0.0012) * e.vol : 0;
+    this.eg.gain.setTargetAtTime(vol, t, 0.12);
+  }
+
+  // ---------------------------------------------------------------- music
+  startMusic() {
+    this.step = 0;
+    this.nextT = this.ctx.currentTime + 0.2;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.schedule(), 30);
+  }
+  schedule() {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    if (this.nextT < c.currentTime - 0.5) this.nextT = c.currentTime + 0.05;
+    const dt8 = 60 / BPM / 2;
+    while (this.nextT < c.currentTime + 0.15) {
+      this.playStep(this.step, this.nextT - c.currentTime);
+      this.nextT += dt8;
+      this.step = (this.step + 1) % 64;
+    }
+  }
+  playStep(step, t) {
+    if (!this.musicOn) return;
+    const bar = step >> 3, i = step & 7;
+    const d = this.mus;
+    const n = MEL[bar][i];
+    if (n) {
+      this.tone({ type: 'square', f: midi(n), t, dur: 0.1, rel: 0.12, vol: 0.09, dest: d, filter: ['lowpass', 2800, 1] });
+      this.tone({ type: 'triangle', f: midi(n + 12), t, dur: 0.05, rel: 0.1, vol: 0.05, dest: d });
+    }
+    const root = ROOT[bar];
+    const bassPat = { 0: 0, 3: 12, 4: 7, 6: 12 };
+    if (bassPat[i] !== undefined) this.tone({ type: 'triangle', f: midi(root - 12 + bassPat[i]), t, dur: 0.14, rel: 0.06, vol: 0.32, dest: d });
+    if (i === 2 || i === 6) for (const iv of CHORD[bar]) this.tone({ type: 'triangle', f: midi(root + 12 + iv), t, dur: 0.07, rel: 0.08, vol: 0.06, dest: d });
+    if (i === 0 || i === 4) this.tone({ type: 'sine', f: 150, f2: 45, t, dur: 0.12, rel: 0.04, vol: 0.5, dest: d });
+    if (i === 2 || i === 6) this.noise({ t, dur: 0.12, f: 1800, q: 0.7, vol: 0.12, dest: d });
+    this.noise({ t, dur: 0.04, ft: 'highpass', f: 7000, vol: i % 2 ? 0.05 : 0.08, dest: d });
+  }
+
+  // ---------------------------------------------------------------- voice
+  pickVoice() {
+    const ss = window.speechSynthesis; if (!ss) return;
+    const vs = ss.getVoices().filter((v) => /^en/i.test(v.lang));
+    const prefer = ['Samantha', 'Google UK English Female', 'Karen', 'Moira', 'Tessa', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Female'];
+    for (const p of prefer) { const v = vs.find((x) => x.name.includes(p)); if (v) { this.voice = v; return; } }
+    this.voice = vs[0] || null;
+  }
+  say(text, { pitch = 1.35, rate = 1.02, interrupt = true } = {}) {
+    if (!this.voiceOn) return;
+    const ss = window.speechSynthesis; if (!ss) return;
+    try {
+      if (interrupt) ss.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (this.voice) u.voice = this.voice;
+      u.pitch = pitch; u.rate = rate; u.volume = 1;
+      ss.speak(u);
+    } catch { /* speech not available */ }
+  }
+}
