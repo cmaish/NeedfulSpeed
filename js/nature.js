@@ -325,7 +325,7 @@ export const solid = (parts) => mergeParts(parts);
 
 // ---------------------------------------------------------------- water
 export function waterMaterial(o, grid, a) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: o.rough ?? 0.07, metalness: 0.0, transparent: true, envMapIntensity: 1.35 });
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: o.rough ?? 0.07, metalness: 0.0, transparent: true, envMapIntensity: 1.35, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor }); // alpha 0: fully reflective
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uNrm: { value: normalTexture() }, uNoise: { value: noiseTexture() }, uTime: U.time, uH: { value: grid.tex }, uGrid: { value: grid.vec },
@@ -385,12 +385,14 @@ export function makeMountains(cx, cz, o, seed = 1) {
 
 // ---------------------------------------------------------------- road surface
 // Worn driving lines, patchy tarmac, passing cloud shadows, and puddles in the rain.
+// gloss: how much a dry road mirrors the world; ice: slippery-looking patches.
+// The alpha channel tells the post-processing how reflective each spot is.
 export function roadMaterial(map, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.88, metalness: 0, envMapIntensity: o.wet ? 1.3 : 0.5 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNoise: { value: noiseTexture() }, uNrm: { value: normalTexture() }, uTime: U.time, uCloud: U.cloud, uWet: { value: o.wet || 0 }, uWear: { value: o.wear ?? 0.16 } });
+    Object.assign(sh.uniforms, { uNoise: { value: noiseTexture() }, uNrm: { value: normalTexture() }, uTime: U.time, uCloud: U.cloud, uWet: { value: o.wet || 0 }, uWear: { value: o.wear ?? 0.16 }, uShine: { value: new THREE.Vector2(o.gloss || 0, o.ice || 0) } });
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uNoise, uNrm; uniform float uTime, uWet, uWear, uCloud; ${CLOUD_GLSL}\n` + sh.fragmentShader
+    sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uNoise, uNrm; uniform float uTime, uWet, uWear, uCloud; uniform vec2 uShine; ${CLOUD_GLSL}\n` + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 gp = vWP.xz; float gd = length(vViewPosition), gf = 1.0 / (1.0 + gd * 0.03);
         float n1 = texture2D(uNoise, gp * 0.021).g, n2 = texture2D(uNoise, gp * 0.13).b, n3 = texture2D(uNoise, gp * 0.9).b;
@@ -401,11 +403,15 @@ export function roadMaterial(map, o = {}) {
         diffuseColor.rgb *= 1.0 - tyre * uWear;
         diffuseColor.rgb *= 1.0 - smoothstep(6.8, 8.0, lane) * 0.16;
         float puddle = smoothstep(0.56, 0.63, texture2D(uNoise, gp * 0.017 + 0.37).g * 0.75 + n2 * 0.25 + smoothstep(5.0, 8.0, lane) * 0.07) * uWet;
-        diffuseColor.rgb *= 1.0 - uWet * (0.42 + puddle * 0.25);`)
+        diffuseColor.rgb *= 1.0 - uWet * (0.42 + puddle * 0.25);
+        float ice = smoothstep(0.5, 0.62, texture2D(uNoise, gp * 0.023 + 0.11).g * 0.8 + n2 * 0.2) * uShine.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.62, 0.78), ice * 0.45);
+        float shine = max(uShine.x * (0.75 + 0.5 * n1 - 0.3 * n3 * gf), max(ice * 0.8, uWet * mix(0.5 + n2 * 0.12, 0.95, puddle)));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor *= 1.0 - tyre * 0.22; roughnessFactor = mix(roughnessFactor, mix(0.32 + n3 * 0.2, 0.03, puddle), uWet);`)
+        roughnessFactor *= 1.0 - tyre * 0.22; roughnessFactor = mix(roughnessFactor, mix(0.32 + n3 * 0.2, 0.03, puddle), uWet); roughnessFactor = mix(roughnessFactor, 0.2, ice); roughnessFactor = mix(roughnessFactor, 0.46, uShine.x * 0.8);`)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0 - clamp(shine, 0.0, 0.95);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec2 rn = (texture2D(uNrm, gp * 0.62).xy * 2.0 - 1.0) * 0.32 * gf * (1.0 - puddle);
+        vec2 rn = (texture2D(uNrm, gp * 0.62).xy * 2.0 - 1.0) * 0.32 * gf * (1.0 - puddle) * (1.0 - ice * 0.8);
         rn += (texture2D(uNrm, gp * 0.35 + uTime * 0.09).xy + texture2D(uNrm, gp * 0.41 - uTime * 0.07).xy - 1.0) * 0.07 * puddle;
         normal = normalize(normal + (viewMatrix * vec4(rn.x, 0.0, rn.y, 0.0)).xyz);`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n float cs = cloudShade(gp); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs;');

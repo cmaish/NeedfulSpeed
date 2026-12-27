@@ -131,7 +131,7 @@ function applyTier(t) {
 }
 // frames too slow: shed the most expensive extras first
 function stepDown() {
-  if (post.aoOn || post.raysOn) { applyTier({ ...tier, ao: false, rays: false, samples: Math.min(2, tier.samples) }); return; }
+  if (post.aoOn || post.raysOn || post.ssrOn) { applyTier({ ...tier, ao: false, rays: false, ssr: 0, samples: Math.min(2, tier.samples) }); return; }
   if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); onResize(); return; }
   if (post.enabled) { applyTier({ ...TIERS.low, pr: pixelRatio }); return; }
   if (pixelRatio > 0.7) { pixelRatio -= 0.15; onResize(); }
@@ -320,7 +320,9 @@ class Racer {
     if (this.flyT > 0) {
       this.flyT -= dt;
       const el = this.flyDur - this.flyT;
-      const h = 7 * smoothstep(0, 1.1, el) * smoothstep(0, 1.2, this.flyT);
+      // duck down to pass under a tunnel roof
+      this.duck = damp(this.duck || 0, track.inTunnel(this.s, 13) && !world.theme.tunnelStyle.rings ? 1 : 0, 4, dt);
+      const h = lerp(7, 1.5, this.duck) * smoothstep(0, 1.1, el) * smoothstep(0, 1.2, this.flyT);
       this.y = ground + h; this.vy = 0; this.airborne = false;
       if (this.flyT <= 0) { this.model._balloons && (this.model._balloons.visible = false); this.model.kick(-2); fx.dust(this.x, ground, this.z, 10); }
     } else {
@@ -980,7 +982,7 @@ function chaseCam(dt, r, k = 0) {
   cam.fly = damp(cam.fly || 0, r.flying ? 1 : 0, 2, dt);
   dist += cam.fly * 4; h += cam.fly * 1.5;
   // inside the tunnel keep the camera under the roof
-  if (track.inTunnel(r.s, 6) && !world.theme.tunnelStyle.rings) h = Math.min(h, 5.6);
+  if (track.inTunnel(r.s, 6) && !world.theme.tunnelStyle.rings) h = Math.min(h, r.flying ? 4.2 : 5.6);
   const baseY = r.airborne ? lerp(r.groundY, r.y, 0.55) : r.flying ? lerp(r.groundY, r.y, 0.8) : r.y;
   cam.y = damp(cam.y ?? baseY, baseY, r.airborne ? 5 : 8, dt);
   setCam(r.x - fx_ * dist, cam.y + h, r.z - fz_ * dist, r.x + fx_ * 5, cam.y + 0.5 + (r.scale - 1) * 1.5 + cam.fly * 3, r.z + fz_ * 5, dt, k);

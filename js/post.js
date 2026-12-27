@@ -51,6 +51,59 @@ void main(){ vec2 c = texture2D(t, vUv).xy; float s = c.x, w = 1.0;
   for (int i = 1; i <= 3; i++) for (int k = -1; k <= 1; k += 2) { vec2 q = texture2D(t, vUv + dir * float(i * k)).xy; float g = exp(-abs(q.y - c.y) * 3.0 / (1.0 + c.y * 0.06)) * (1.0 - float(i) * 0.2); s += q.x * g; w += g; }
   gl_FragColor = vec4(s / w, c.y, 0.0, 1.0); }`;
 
+// reflections of the scene itself on wet roads, ice and water. Shiny surfaces
+// leave 1 - shininess in the alpha channel; each such pixel marches a ray
+// through the depth buffer until it meets something and borrows its colour.
+const SSR = `varying vec2 vUv; uniform sampler2D tD, tC; uniform vec2 px, proj, clip; uniform mat4 cw; uniform float time;
+float lin(vec2 p){ float z = texture2D(tD, p).x * 2.0 - 1.0; return 2.0 * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x)); }
+vec3 P(vec2 p){ float z = lin(p); return vec3((p * 2.0 - 1.0) * proj * z, -z); }
+vec2 S(vec3 q){ return q.xy / (proj * -q.z) * 0.5 + 0.5; }
+void main(){
+  float m = clamp(1.0 - texture2D(tC, vUv).a, 0.0, 1.0);
+  gl_FragColor = vec4(0.0);
+  if (m < 0.04) return;
+  vec3 p = P(vUv), up = vec3(cw[0].y, cw[1].y, cw[2].y);
+  if (-p.z > 240.0) return;
+  vec2 o = px * 2.5;
+  vec3 n = normalize(cross(P(vUv + vec2(o.x, 0.0)) - P(vUv - vec2(o.x, 0.0)), P(vUv + vec2(0.0, o.y)) - P(vUv - vec2(0.0, o.y))));
+  float flat_ = dot(n, up);
+  if (flat_ < 0.82) { if (m < 0.9) return; n = up; }
+  vec3 wp = (cw * vec4(p, 1.0)).xyz;
+  float calm = 1.0 / (1.0 - p.z * 0.02), amp = (m > 0.985 ? 0.055 : 0.012) * calm;
+  vec2 rip = vec2(sin(wp.x * 1.9 + wp.z * 0.7 + time * 1.7) + sin(wp.x * -1.1 + wp.z * 2.7 - time * 2.1), sin(wp.z * 2.3 - time * 1.4) + sin(wp.x * 2.9 + wp.z * 1.3 + time * 1.9)) * amp;
+  n = normalize(n + (vec4(rip.x, 0.0, rip.y, 0.0) * cw).xyz);
+  vec3 v = normalize(p), r = reflect(v, n);
+  float fres = pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 3.0), w = m * (0.16 + 0.84 * fres);
+  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float dt = 0.4, t = 0.18 + dt * ign, t0 = 0.0; vec2 s = vUv; bool hit = false;
+  for (int i = 0; i < STEPS; i++) {
+    vec3 q = p + r * t;
+    if (q.z > -0.15) break;
+    s = S(q);
+    if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
+    float d = -q.z - lin(s);
+    if (d > 0.0) {
+      if (d < dt * 1.6 + 0.7) {
+        for (int k = 0; k < 5; k++) { float h = (t0 + t) * 0.5; vec3 c = p + r * h; if (-c.z > lin(S(c))) t = h; else t0 = h; }
+        s = S(p + r * t); hit = true; break;
+      }
+    }
+    t0 = t; t += dt; dt *= GROW;
+  }
+  if (!hit) { // nothing in the way: the sky, if it is on screen
+    vec3 q = p + r * 900.0; if (q.z > -1.0) return;
+    s = S(q); if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0 || texture2D(tD, s).x < 0.99999) return;
+  }
+  vec2 e = smoothstep(vec2(0.0), vec2(0.1, 0.06), s) * smoothstep(vec2(0.0), vec2(0.1, 0.16), 1.0 - s);
+  w *= e.x * e.y * smoothstep(240.0, 150.0, -p.z);
+  gl_FragColor = vec4(min(texture2D(tC, s).rgb, vec3(9.0)) * 0.94 * w, w);
+}`;
+// rough surfaces stretch reflections up and down
+const SMEAR = `varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
+void main(){ vec4 s = texture2D(t, vUv) * 1.4; float w = 1.4;
+  for (int i = 1; i <= 4; i++) { float g = 1.0 - float(i) * 0.19; vec2 o = vec2(0.35 * float(i - 2), float(i) * 1.45) * px; s += (texture2D(t, vUv + o) + texture2D(t, vUv - o)) * g; w += 2.0 * g; }
+  gl_FragColor = s / w; }`;
+
 // light shafts: smear the visible sky away from the sun
 const RAYS = `varying vec2 vUv; uniform sampler2D tD, tC; uniform vec2 sun; uniform float aspect;
 void main(){ vec2 d = (sun - vUv) * 0.9 / 28.0, p = vUv; vec3 s = vec3(0.0); float w = 1.0;
@@ -60,7 +113,7 @@ void main(){ vec2 d = (sun - vUv) * 0.9 / 28.0, p = vUv; vec3 s = vec3(0.0); flo
 
 export const NEUTRAL = `vec3 neutral(vec3 c){ float x = min(c.r, min(c.g, c.b)); float o = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= o; float p = max(c.r, max(c.g, c.b));
   if (p < 0.76) return c; float d = 0.24, np = 1.0 - d * d / (p + d - 0.76); c *= np / p; float g = 1.0 - 1.0 / (0.15 * (p - np) + 1.0); return mix(c, vec3(np), g); }`;
-const FINAL = `varying vec2 vUv; uniform sampler2D tC, tB, tA, tR; uniform float bloom, ao, rays, blur, sat, con, vig, exposure, time, flash; uniform vec3 shadow, high, rayCol; uniform vec2 px; uniform vec4 flashCol;
+const FINAL = `varying vec2 vUv; uniform sampler2D tC, tB, tA, tR, tS; uniform float bloom, ao, rays, blur, sat, con, vig, exposure, time, flash; uniform vec3 shadow, high, rayCol; uniform vec2 px; uniform vec4 flashCol;
 ${NEUTRAL}
 void main(){
   vec2 uv = vUv, dc = uv - vec2(0.5, 0.46); float r2 = dot(dc, dc);
@@ -69,6 +122,7 @@ void main(){
     for (int i = 0; i < 8; i++) { float t = (float(i) + j) / 8.0; vec2 p = uv - dc * t * blur * smoothstep(0.02, 0.32, r2); c += min(texture2D(tC, p).rgb, vec3(20.0)); w += 1.0; } c /= w; }
   else c = texture2D(tC, uv).rgb;
   if (ao > 0.0) c *= mix(vec3(1.0), mix(vec3(0.10, 0.09, 0.17), vec3(1.0), texture2D(tA, uv).x), ao);
+  vec4 mir = texture2D(tS, uv); c = c * (1.0 - mir.a) + mir.rgb;
   c += texture2D(tB, uv).rgb * bloom;
   c += texture2D(tR, uv).rgb * rayCol * rays;
   c *= exposure * (1.0 - vig * smoothstep(0.12, 0.62, r2) * 0.9);
@@ -90,6 +144,7 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
     this.quad.frustumCulled = false;
     this.fsScene = new THREE.Scene(); this.fsScene.add(this.quad);
+    this.none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); this.none.needsUpdate = true;
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
     this.m = {
@@ -97,9 +152,11 @@ export class Post {
       up: mat(UP, { t: u(null), px: u(new THREE.Vector2()), k: u(1) }, { blending: THREE.AdditiveBlending, transparent: true }),
       ao: mat(AO, { tD: u(null), px: u(new THREE.Vector2()), proj: u(new THREE.Vector2()), clip: u(new THREE.Vector2()), aspect: u(1), rad: u(1.7) }),
       blur: mat(AOBLUR, { t: u(null), dir: u(new THREE.Vector2()) }),
+      ssr: mat(SSR, { tD: u(null), tC: u(null), px: u(new THREE.Vector2()), proj: u(new THREE.Vector2()), clip: u(new THREE.Vector2()), cw: u(new THREE.Matrix4()), time: u(0) }, { defines: { STEPS: 20, GROW: '1.24' } }),
+      smear: mat(SMEAR, { t: u(null), px: u(new THREE.Vector2()) }),
       rays: mat(RAYS, { tD: u(null), tC: u(null), sun: u(new THREE.Vector2()), aspect: u(1) }),
       final: mat(FINAL, {
-        tC: u(null), tB: u(null), tA: u(null), tR: u(null), bloom: u(0.5), ao: u(0), rays: u(0), blur: u(0), sat: u(1.1), con: u(1.05), vig: u(0.3), exposure: u(1), time: u(0),
+        tC: u(null), tB: u(null), tA: u(null), tR: u(null), tS: u(null), bloom: u(0.5), ao: u(0), rays: u(0), blur: u(0), sat: u(1.1), con: u(1.05), vig: u(0.3), exposure: u(1), time: u(0),
         flash: u(0), flashCol: u(new THREE.Vector4(1, 1, 1, 1)), shadow: u(new THREE.Vector3(1, 1, 1)), high: u(new THREE.Vector3(1, 1, 1)), rayCol: u(new THREE.Color(1, 1, 1)), px: u(new THREE.Vector2()),
       }),
     };
@@ -109,7 +166,8 @@ export class Post {
   }
   setTier(tier) {
     this.tier = tier;
-    this.enabled = tier.post; this.bloomOn = tier.bloom; this.aoOn = tier.ao; this.raysOn = tier.rays;
+    this.enabled = tier.post; this.bloomOn = tier.bloom; this.aoOn = tier.ao; this.raysOn = tier.rays; this.ssrOn = tier.ssr > 0;
+    if (this.ssrOn && this.m.ssr.defines.STEPS !== tier.ssr) { Object.assign(this.m.ssr.defines, { STEPS: tier.ssr, GROW: tier.ssr < 16 ? '1.42' : tier.ssr < 26 ? '1.24' : '1.15' }); this.m.ssr.needsUpdate = true; }
     this.build();
   }
   get target() { return this.enabled ? this.rt : null; }
@@ -128,6 +186,7 @@ export class Post {
     this.mips = [];
     for (let i = 1; i <= 6; i++) { const x = w >> i, y = h >> i; if (x < 6 || y < 6) break; this.mips.push(mk(x, y)); }
     if (this.aoOn) { this.ao1 = mk(w / 2, h / 2, { minFilter: THREE.LinearFilter }); this.ao2 = mk(w / 2, h / 2); }
+    if (this.ssrOn) { this.s1 = mk(w / 2, h / 2); this.s2 = mk(w / 2, h / 2); }
     if (this.raysOn) this.ray = mk(w / 4, h / 4);
   }
   pass(material, target, clear = true) {
@@ -179,6 +238,15 @@ export class Post {
       b.t.value = this.ao1.texture; b.dir.value.set(1 / this.ao1.width, 0); this.pass(m.blur, this.ao2);
       b.t.value = this.ao2.texture; b.dir.value.set(0, 1 / this.ao1.height); this.pass(m.blur, this.ao1);
       f.tA.value = this.ao1.texture;
+    }
+    // reflections
+    f.tS.value = this.none;
+    if (this.ssrOn && !views) {
+      const q = m.ssr.uniforms, t = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+      q.tD.value = D; q.tC.value = C; q.px.value.set(1 / this.w, 1 / this.h); q.proj.value.set(t * camera.aspect, t); q.clip.value.set(camera.near, camera.far); q.cw.value.copy(camera.matrixWorld); q.time.value = U.time.value;
+      this.pass(m.ssr, this.s1);
+      m.smear.uniforms.t.value = this.s1.texture; m.smear.uniforms.px.value.set(1 / this.s1.width, 1 / this.s1.height); this.pass(m.smear, this.s2);
+      f.tS.value = this.s2.texture;
     }
     // sun shafts
     let rays = 0; f.tR.value = this.black;

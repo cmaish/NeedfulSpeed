@@ -331,9 +331,30 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
     g.setIndex(idx);
     g.computeVertexNormals();
     const roadTex = TX.roadTexture(theme.road);
-    const road = add(new THREE.Mesh(g, roadMaterial(roadTex, { wet: atm.wet, wear: theme.road.wear })));
+    const road = add(new THREE.Mesh(g, roadMaterial(roadTex, { wet: atm.wet, wear: theme.road.wear, gloss: Math.max(theme.road.gloss || 0, night ? 0.3 : 0), ice: theme.road.ice })));
     if (theme.road.glow) Object.assign(road.material, { emissive: new THREE.Color('#ffffff'), emissiveMap: roadTex, emissiveIntensity: theme.road.glow });
     road.receiveShadow = true;
+  }
+
+  // --- children's chalk drawings (they half wash away in the rain)
+  {
+    const pos = [], uv = [], idx = [], q = {}, SEG = 6;
+    for (let s = 47, k = 0; s < L - 40; s += 53) {
+      if (track.busy(s, 13)) continue;
+      const pic = (k * 3 + 1) % 8, half = 2.35, lat = (k % 2 ? 1 : -1) * (3.1 + (k % 3) * 0.5), base = pos.length / 3; k++;
+      for (let i = 0; i <= SEG; i++) for (const e of [-1, 1]) {
+        track.pointAt(s + (i / SEG * 2 - 1) * half, lat + e * half, q);
+        pos.push(q.x, q.y + 0.03, q.z); uv.push(((pic % 4) + 0.5 + e * 0.49) / 4, 1 - ((pic >> 2) + 1 - (i / SEG) * 0.98 - 0.01) / 2);
+        if (i < SEG && e < 0) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+    }
+    if (idx.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const map = TX.chalkTexture();
+      const m = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, transparent: true, opacity: atm.wet ? 0.4 : 0.9, roughness: 1, envMapIntensity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...(theme.space ? { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 1.2 } : {}) })));
+      m.receiveShadow = true;
+    }
   }
 
   // --- curbs (raised stripes with a skirt down to the ground)
@@ -731,7 +752,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
     const def = TREES[kind];
     if (!leafMats.has(def.leaf + def.glow)) {
       const lm = leafMaterial(def.leaf, { glow: night ? def.glow * 0.4 : def.glow });
-      if (tier.samples) lm.alphaToCoverage = true;
+      if (tier.samples) Object.assign(lm, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }); // keep soft edges out of the reflection mask
       leafMats.set(def.leaf + def.glow, lm);
     }
     const lm = leafMats.get(def.leaf + def.glow);

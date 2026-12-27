@@ -5,10 +5,10 @@ import { mulberry32, clamp } from './util.js';
 
 // ---------------------------------------------------------------- quality tiers
 export const TIERS = {
-  low: { name: 'low', post: false, samples: 0, shadow: 1024, grass: 0, terrain: 200, ao: false, rays: false, pr: 1, bloom: false },
-  medium: { name: 'medium', post: true, samples: 2, shadow: 1024, grass: 9000, terrain: 220, ao: false, rays: false, pr: 1.25, bloom: true },
-  high: { name: 'high', post: true, samples: 4, shadow: 2048, grass: 26000, terrain: 280, ao: true, rays: true, pr: 1.5, bloom: true },
-  ultra: { name: 'ultra', post: true, samples: 4, shadow: 4096, grass: 60000, terrain: 320, ao: true, rays: true, pr: 2, bloom: true },
+  low: { name: 'low', post: false, samples: 0, shadow: 1024, grass: 0, terrain: 200, ao: false, rays: false, ssr: 0, pr: 1, bloom: false },
+  medium: { name: 'medium', post: true, samples: 2, shadow: 1024, grass: 9000, terrain: 220, ao: false, rays: false, ssr: 12, pr: 1.25, bloom: true },
+  high: { name: 'high', post: true, samples: 4, shadow: 2048, grass: 26000, terrain: 280, ao: true, rays: true, ssr: 20, pr: 1.5, bloom: true },
+  ultra: { name: 'ultra', post: true, samples: 4, shadow: 4096, grass: 60000, terrain: 320, ao: true, rays: true, ssr: 30, pr: 2, bloom: true },
 };
 
 // ---------------------------------------------------------------- shared uniforms
@@ -196,7 +196,7 @@ void main(){
   }
   if (uSpace > 0.5) {
     // milky nebula wrapped round the sky
-    vec2 q = vec2(atan(d.z, d.x) * 0.32, d.y * 0.5);
+    vec2 q = d.xz / (1.35 + d.y) * 0.62; // seen from below, so there is no seam
     float n = cloud(q * 0.7 + 0.2), m = cloud(q * 1.3 + 0.6);
     float band = exp(-pow((d.y - 0.25 * sin(atan(d.z, d.x) + 0.7)) * 2.6, 2.0));
     col += vec3(0.62, 0.12, 0.75) * pow(n, 3.0) * band * 1.5 + vec3(0.05, 0.42, 0.85) * pow(m, 3.5) * (0.35 + band) * 1.0;

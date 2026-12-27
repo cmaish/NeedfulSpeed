@@ -7,6 +7,7 @@ import {
 import * as TX from './textures.js';
 import { damp, clamp } from './util.js';
 import { MORE_VEHICLES } from './vehicles2.js';
+import { REARS } from './rears.js';
 
 // ------------------------------------------------------------ materials
 const cache = new Map();
@@ -493,7 +494,7 @@ function buildBuzzBomb(m) {
   });
   m.headLights(0.75, 1.0, 2.34, 0.15, 0.2);
   m.tailLights(0.8, 1.4, -2.38, 0.22, 0.4);
-  m.plate('BUZZ', 0.78, -2.33);
+  m.plate('BUZZ', 0.78, -2.4);
   m.flame(0.55, 0.55, -2.32, 1); m.flame(-0.55, 0.55, -2.32, 1);
 }
 
@@ -695,8 +696,8 @@ function buildSparky(m) {
     m.flasher(mat, ph, 10);
   }
   // hose reel
-  m.mesh(cylX(0.36, 0.9, 20), paint('#ffd21f'), [0, 1.35, -2.82]);
-  m.mesh(cylX(0.14, 1.0, 12), M.chrome, [0, 1.35, -2.82]);
+  m.mesh(cylX(0.27, 0.86, 20), paint('#ffd21f'), [0, 1.17, -2.84]);
+  m.mesh(cylX(0.12, 0.98, 12), M.chrome, [0, 1.17, -2.84]);
   m.wheel({ r: 0.55, w: 0.44, x: 1.0, z: 1.8, rim: '#f0f0f0', steer: true });
   m.wheel({ r: 0.55, w: 0.44, x: 1.0, z: -1.05, rim: '#f0f0f0' });
   m.wheel({ r: 0.55, w: 0.44, x: 1.0, z: -2.05, rim: '#f0f0f0' });
@@ -769,7 +770,7 @@ function buildSprinkles(m) {
   });
   m.headLights(0.72, 0.98, 2.33, 0.14, 0.2);
   m.tailLights(0.75, 1.3, -2.31, 0.2, 0.36);
-  m.plate('YUMMY', 0.75, -2.29);
+  m.plate('YUMMY', 0.72, -2.39);
   m.flame(0.45, 0.55, -2.25, 1); m.flame(-0.45, 0.55, -2.25, 1);
 }
 
@@ -812,7 +813,7 @@ function buildWeeWoo(m) {
   });
   m.headLights(0.66, 0.84, 2.1, 0.16, 0.9);
   m.tailLights(0.62, 0.86, -2.27);
-  m.plate('WEE WOO', 0.6, -2.29, 0.66);
+  m.plate('WEE WOO', 0.62, -2.31, 0.66);
   m.flame(0.38, 0.5, -2.22, 1); m.flame(-0.38, 0.5, -2.22, 1);
 }
 
@@ -1072,6 +1073,7 @@ export const VEHICLES = [
 export function buildVehicle(def) {
   const m = new Model(def);
   def.build(m);
+  REARS[def.id]?.(m);
   const box = new THREE.Box3().setFromObject(m.root);
   m.height = box.max.y;
   return m;

@@ -58,6 +58,36 @@ export function roadTexture(o = {}) {
   return t;
 }
 
+// chalk drawings for the road: eight pictures in a 4 x 2 sheet
+export function chalkTexture() {
+  const [c, g] = canvas(1024, 512), P = Math.PI * 2;
+  const pen = (col, w = 11) => { g.strokeStyle = col; g.lineWidth = w; };
+  const ring = (x, y, r, a = 0, b = P) => { g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); };
+  const line = (...p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+  const fill = (col) => { g.save(); g.globalAlpha = 0.5; g.fillStyle = col; g.fill(); g.restore(); };
+  const face = (x, y, s = 1) => { pen('#ffffff', 9); ring(x - 22 * s, y - 12 * s, 4 * s); ring(x + 22 * s, y - 12 * s, 4 * s); ring(x, y + 4 * s, 28 * s, 0.3, Math.PI - 0.3); };
+  const W = '#ffffff', Y = '#ffe45c', K = '#ff8fc4', B = '#7fd4ff', G = '#9af08a', O = '#ffb066', V = '#c9a4ff';
+  const pics = [
+    () => { pen(Y, 12); ring(0, 0, 58); fill(Y); for (let k = 0; k < 10; k++) { const a = (k / 10) * P; line(Math.cos(a) * 76, Math.sin(a) * 76, Math.cos(a) * 106, Math.sin(a) * 106); } face(0, 0); },
+    () => { pen(K, 11); for (let k = 0; k < 6; k++) { const a = (k / 6) * P; ring(Math.cos(a) * 46, Math.sin(a) * 46 - 28, 25); fill(K); } pen(Y); ring(0, -28, 22); fill(Y); pen(G, 12); line(0, 44, 0, 108); ring(24, 86, 20, Math.PI * 0.8, P * 0.95); },
+    () => { pen(Y, 12); star(g, 0, 4, 106, 48); g.stroke(); fill(Y); face(0, 12, 0.95); },
+    () => { pen(K, 13); g.beginPath(); g.moveTo(0, 92); g.bezierCurveTo(-130, 10, -84, -96, 0, -38); g.bezierCurveTo(84, -96, 130, 10, 0, 92); g.stroke(); fill(K); face(0, 4, 0.9); },
+    () => { // hopscotch
+      const sq = [[0, 88, 1], [0, 34, 2], [-29, -20, 3], [29, -20, 4], [0, -74, 5]], col = [K, B, G, Y, O]; g.font = '700 38px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      sq.forEach(([x, y, n], i) => { pen(W, 8); g.beginPath(); g.rect(x - 27, y - 25, 54, 50); g.stroke(); fill(col[i]); g.fillStyle = W; g.fillText(n, x, y + 2); }); ring(0, -100, 14, Math.PI, P); },
+    () => { [K, O, Y, G, B, V].forEach((q, i) => { pen(q, 13); ring(0, 56, 108 - i * 14, Math.PI, P); }); pen(W, 9); for (const x of [-78, 78]) { ring(x - 16, 70, 17); fill(W); ring(x + 14, 68, 20); fill(W); } },
+    () => { pen(O, 11); ring(0, 14, 68); fill(O); line(-62, -14, -58, -84, -20, -50); line(62, -14, 58, -84, 20, -50); face(0, 8); pen(W, 6); for (const s of [-1, 1]) { line(s * 46, 22, s * 98, 12); line(s * 46, 34, s * 98, 40); } },
+    () => { pen(W, 10); g.beginPath(); g.moveTo(0, -108); g.bezierCurveTo(58, -60, 46, 20, 36, 52); g.lineTo(-36, 52); g.bezierCurveTo(-46, 20, -58, -60, 0, -108); g.stroke(); fill(B); pen(Y); ring(0, -30, 17); pen(K, 11); line(-40, 12, -72, 62, -36, 50); line(40, 12, 72, 62, 36, 50); pen(O); line(-18, 66, 0, 108, 18, 66); },
+  ];
+  g.lineCap = g.lineJoin = 'round';
+  pics.forEach((draw, k) => { g.save(); g.translate(128 + (k % 4) * 256, 128 + (k >> 2) * 256); draw(); g.restore(); });
+  // chalk catches only the top of the tarmac
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 26000; i++) { g.globalAlpha = 0.25 + Math.random() * 0.6; g.fillRect(Math.random() * 1024, Math.random() * 512, 1 + Math.random() * 2.6, 1 + Math.random() * 2.6); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  return toTex(c);
+}
+
 export function curbTexture(a = '#ff3b4e', b = '#ffffff') {
   const [c, g] = canvas(64, 128);
   g.fillStyle = a; g.fillRect(0, 0, 64, 64);
