@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v11';
+const VERSION = 'needful-speed-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const ASSETS = [
   './js/garage.js', './js/gfx.js', './js/options.js',
   './js/nature.js',
   './js/ambient.js',
-  './js/themes.js', './js/themes2.js', './js/courses.js',
+  './js/themes.js', './js/themes2.js', './js/themes3.js', './js/courses.js',
   './js/props.js', './js/modes.js',
   './js/post.js',
   './js/vehicles.js', './js/vehicles2.js', './js/rears.js', './js/drawn.js', './js/drawpad.js',
@@ -20,7 +20,7 @@ const ASSETS = [
   './js/geo.js',
   './js/util.js',
   './img/meadow.jpg', './img/beach.jpg', './img/dino.jpg', './img/candy.jpg',
-  './img/toys.jpg', './img/sea.jpg', './img/snow.jpg', './img/space.jpg',
+  './img/toys.jpg', './img/sea.jpg', './img/snow.jpg', './img/space.jpg', './img/city.jpg', './img/canyon.jpg', './img/spooky.jpg', './img/clouds.jpg',
   './fonts/fredoka-600.woff2',
   './fonts/fredoka-700.woff2',
   './icons/icon-192.png',

@@ -5,6 +5,46 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // Original music: one loop per world (8 bars of eighth notes each).
 const MAJ = [0, 4, 7], MIN = [0, 3, 7];
 const TUNES = {
+  city: { // a strutting, finger-clicking walk down the avenue
+    bpm: 126, lead: 'pluck', drums: 'pop',
+    root: [48, 45, 41, 43, 48, 52, 41, 43], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
+    mel: [
+      [72, null, 76, 79, null, 81, 79, null], [76, null, 72, 76, null, 79, 76, null],
+      [77, null, 81, 84, null, 81, 77, null], [79, 81, 79, 77, 74, null, 71, null],
+      [72, null, 76, 79, null, 84, 83, 79], [83, null, 79, 76, null, 79, 83, null],
+      [84, 81, 77, null, 81, 77, 72, null], [74, null, 79, 77, 74, 71, 72, null],
+    ],
+  },
+  canyon: { // a bouncy cowboy trot
+    bpm: 132, lead: 'pluck', drums: 'shaker',
+    root: [43, 43, 48, 43, 50, 48, 43, 50], chord: [MAJ, MAJ, MAJ, MAJ, MAJ, MAJ, MAJ, MAJ],
+    mel: [
+      [67, 71, 74, null, 74, 76, 74, 71], [74, null, 79, null, 74, 71, 67, null],
+      [72, 76, 79, null, 79, 81, 79, 76], [74, null, 71, 74, 79, null, null, null],
+      [78, null, 81, 78, 74, null, 78, null], [76, 79, 76, 72, 76, null, 79, null],
+      [79, 78, 76, 74, 71, null, 74, null], [69, 74, 72, 69, 67, null, null, null],
+    ],
+  },
+  spooky: { // tiptoeing about, more giggle than ghoul
+    bpm: 112, lead: 'bell', drums: 'pop',
+    root: [45, 45, 50, 45, 41, 50, 52, 45], chord: [MIN, MIN, MIN, MIN, MAJ, MIN, MAJ, MIN],
+    mel: [
+      [69, null, 72, null, 76, null, 72, null], [75, 76, null, 72, 69, null, null, null],
+      [74, null, 77, null, 81, null, 77, null], [76, 75, 76, null, 72, null, 69, null],
+      [77, null, 81, 77, 72, null, 77, null], [74, null, 77, 74, 69, null, 74, null],
+      [76, null, 80, null, 83, null, 80, 76], [81, null, 76, null, 69, null, null, null],
+    ],
+  },
+  clouds: { // drifting and dreamy
+    bpm: 104, lead: 'bell', drums: 'soft', arp: true,
+    root: [48, 52, 53, 55, 45, 52, 53, 55], chord: [MAJ, MIN, MAJ, MAJ, MIN, MIN, MAJ, MAJ],
+    mel: [
+      [79, null, null, 84, 83, null, 79, null], [76, null, null, 79, 83, null, null, null],
+      [81, null, null, 84, 88, null, 84, null], [86, null, 83, null, 79, null, null, null],
+      [84, null, null, 88, 84, null, 81, null], [83, null, null, 79, 76, null, null, null],
+      [77, null, 81, null, 84, null, 81, null], [83, null, 86, null, 84, null, null, null],
+    ],
+  },
   beach: {
     bpm: 122, lead: 'pluck', drums: 'shaker',
     root: [48, 53, 55, 48, 45, 50, 55, 48], chord: [MAJ, MAJ, MAJ, MAJ, MIN, MIN, MAJ, MAJ],

@@ -28,21 +28,27 @@ In the garage every vehicle can have a new paint colour, a finish (glitter, spot
 
 All characters, scenery, music and sound effects are original and generated in code. The only pictures are screenshots of the worlds for the menu (`img/`).
 
-## Eight worlds, eight tracks
+## Twelve worlds, a dozen tracks, and yours
 
 | | World | Highlights |
 |---|---|---|
 | 🌻 | **Sunny Meadow** | farm with windmill, sheep and cows, duck pond, toadstools, a tunnel full of rainbow lights |
 | 🏖️ | **Sunny Beach** | palm trees, parasols, sandcastles, crabs and a lighthouse |
+| 🏙️ | **Big City** | skyscrapers that light up at night, a sky train, taxis, working traffic lights, shops with giant donuts, a blimp |
 | 🦕 | **Dino Jungle** | friendly dinosaurs, flying pterodactyls, a smoking volcano and a tunnel of bones |
 | 🍭 | **Candy Land** | chocolate road with sprinkles, lollipop and cotton-candy trees, cupcake houses, a giant birthday cake |
+| 🌵 | **Red Canyon** | striped table mountains, stone arches, smiling cactuses, balancing rocks in cowboy hats, a tiny western town, geysers |
 | 🧸 | **Toy Town** | building-block houses, crayons and alphabet blocks |
 | 🐠 | **Under the Sea** | coral, jellyfish, an octopus and rippling light |
+| 🌈 | **Cloud Kingdom** | rainbows over the road, castles, floating islands, sky whales, pinwheels and a big smiling sun |
 | ⛄ | **Snowy Peaks** | falling snow, snowmen, igloos, chalets with twinkling lights, penguins on a frozen lake, an ice cave |
+| 🎃 | **Spooky Hollow** | never scary: grinning pumpkins, shy ghosts, wonky houses, a bubbling pot, bats and fairy lights |
 | 🪐 | **Starry Space** | a glowing road among planets, UFOs with friendly aliens, and low gravity for big floaty jumps |
 
-Every world can be driven on its own home track or on seven other shapes: Zoom Oval, Jelly Bean, Wiggly Worm, Rolly Hills,
-Superstar, Grand Tour and **Surprise!**, which is a brand new track each time. Pick day, sunset or night, and the weather too.
+Every world can be driven on its own home track or on other shapes: Zoom Oval, Jelly Bean, Wiggly Worm, Rolly Hills,
+Superstar, Grand Tour, Big Heart, Kitty Cat, Whale, and **Surprise!**, which is a brand new track each time.
+**✏️ Draw your own**: scribble any loop with a finger and the game smooths it into a road you can race on.
+Pick day, sunset or night, and the weather too.
 
 ## Four games
 
@@ -114,7 +120,8 @@ When you change files, bump `VERSION` in `sw.js` so installed copies pick up the
 - [three.js](https://threejs.org) r170, vendored in `vendor/` so the game runs offline. MIT licence in `vendor/three.LICENSE`.
 - [Fredoka](https://fonts.google.com/specimen/Fredoka) font, vendored in `fonts/` (SIL Open Font License, `fonts/OFL.txt`).
 - Visuals: PBR materials with clear-coat car paint, image-based lighting from a generated sky with drifting clouds, sun shadows,
-  wind-blown grass, water, and a post-processing chain written for the game (ambient occlusion, bloom, sun shafts, colour grading).
+  wind-blown grass, water, and a post-processing chain written for the game (ambient occlusion, reflections in wet roads, ice and water,
+  bloom, sun shafts, colour grading).
   There are four quality levels; on *Auto* the game steps down by itself if frames get slow.
 - Audio: WebAudio synthesis for engines, horns, effects and an original tune per world, plus the browser's speech voice for callouts.
 
@@ -123,12 +130,14 @@ index.html          UI, styles, import map
 js/main.js          game flow, driving physics, AI, power-ups, cameras, split screen, podium, input, HUD
 js/modes.js         Star Hunt, Balloon Party, Beat the Ghost, saved scores
 js/world.js         track maths, terrain, road, tunnel and shared race furniture
-js/themes.js, js/themes2.js     the eight worlds: home tracks, palettes and scenery
+js/themes.js, js/themes2.js, js/themes3.js   the twelve worlds: home tracks, palettes and scenery
 js/courses.js       the other track shapes, and where jumps and boosts go
+js/drawn.js, js/drawpad.js      turning a drawing into a track, and the drawing screen
 js/nature.js, js/ambient.js     sky, clouds, grass, trees, water, weather, animals
 js/gfx.js, js/post.js           quality levels, lighting, post-processing
 js/props.js         stars, gift boxes, block towers, beach balls, balloon arches, bubble car wash
 js/vehicles.js, js/vehicles2.js the sixteen vehicles, faces, decals and animation
+js/rears.js         what you see from behind: windows, waving friends, bumpers and stickers
 js/garage.js        paint, finishes, hats, boost trails and the workshop
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails

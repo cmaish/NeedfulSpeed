@@ -130,6 +130,13 @@ export function atmosphere(theme, time = 'day', weather = 'clear') {
     glow: 1, wet: 0,
   };
   if (theme.space) { a.time = 'space'; a.night = true; a.stars = 1; return a; }
+  if (theme.dusk && time !== 'night') { // a world where it is always lantern time, but never too dark
+    a.night = true; a.moon = 1; a.stars = 0.55; a.sunDir = dirFrom(theme.sunAz ?? -0.7, theme.sunEl ?? 0.5); a.glow = 1.25;
+    if (time === 'sunset') { a.top.lerp(col('#7a2f6a'), 0.5); a.mid.lerp(col('#ff7a4a'), 0.6); a.bottom.lerp(col('#ffb35a'), 0.6); a.fog.lerp(col('#c8607a'), 0.5); a.light = col('#ffb48a'); }
+    if (weather === 'rain') { a.wet = 1; a.cover = 0.2; a.density *= 1.7; a.lightInt *= 0.75; a.stars = 0; }
+    if (weather === 'snow') { a.density *= 1.4; a.cover = 0.34; }
+    return a;
+  }
   if (theme.under) { // beneath the waves the weather never changes, only the light
     a.weather = 'clear'; a.cover = 9;
     if (time === 'sunset') { a.top = col('#e58a8a'); a.mid.lerp(col('#7a5aa8'), 0.55); a.bottom.lerp(col('#2f3f86'), 0.4); a.fog.lerp(col('#6a5aa6'), 0.55); a.light = col('#ffc09a'); a.sunCol = col('#ffb27a'); a.hemiInt *= 0.9; }

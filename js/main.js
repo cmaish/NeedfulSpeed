@@ -4,6 +4,7 @@ import { buildWorld, HALF_W } from './world.js';
 import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
 import { THEMES as BASE_THEMES } from './themes.js';
 import { MORE_THEMES } from './themes2.js';
+import { THEMES3 } from './themes3.js';
 import { MODES, MEDALS, fmtTime, best, runs, record, STEP, Ghost, paceRun } from './modes.js';
 import { COURSES, loopPoints, randomCourse, shapePoints, drawMap } from './courses.js';
 import { tameLoop } from './drawn.js';
@@ -19,7 +20,7 @@ import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } fro
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 
-const THEMES = ['meadow', 'beach', 'dino', 'candy', 'toys', 'sea', 'snow', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES].find((t) => t.id === id));
+const THEMES = ['meadow', 'beach', 'city', 'dino', 'candy', 'canyon', 'toys', 'sea', 'clouds', 'snow', 'spooky', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES, ...THEMES3].find((t) => t.id === id));
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));

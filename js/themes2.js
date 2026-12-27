@@ -6,35 +6,35 @@ import { loopPoints } from './courses.js';
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const C = (h) => new THREE.Color(h);
-const glow = (h, k = 3) => new THREE.MeshBasicMaterial({ color: C(h).multiplyScalar(k), toneMapped: false });
-const sph = new THREE.SphereGeometry(1, 18, 13), lowSph = new THREE.SphereGeometry(1, 10, 8), tiny = new THREE.SphereGeometry(1, 6, 4), big = new THREE.SphereGeometry(1, 44, 30), box1 = new THREE.BoxGeometry(1, 1, 1);
+export const glow = (h, k = 3) => new THREE.MeshBasicMaterial({ color: C(h).multiplyScalar(k), toneMapped: false });
+export const sph = new THREE.SphereGeometry(1, 18, 13), lowSph = new THREE.SphereGeometry(1, 10, 8), tiny = new THREE.SphereGeometry(1, 6, 4), big = new THREE.SphereGeometry(1, 44, 30), box1 = new THREE.BoxGeometry(1, 1, 1);
 // big bodies get a finer ball so that overlapping shapes meet in a clean line
-const smoothPart = (part) => (g, c, p, r, s) => part(g === sph && s && Math.max(...[].concat(s)) > 1.6 ? big : g, c, p, r, s);
-const cylG = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
-const cone = (r, h, n = 14) => new THREE.ConeGeometry(r, h, n);
+export const smoothPart = (part) => (g, c, p, r, s) => part(g === sph && s && Math.max(...[].concat(s)) > 1.6 ? big : g, c, p, r, s);
+export const cylG = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
+export const cone = (r, h, n = 14) => new THREE.ConeGeometry(r, h, n);
 const RAIN = ['#ff4b5c', '#ff9a3c', '#ffe14d', '#59d65a', '#3fb8ff', '#6b6bff', '#c86bff'];
 for (const g of [sph, lowSph, tiny, big, box1]) g.userData.shared = true;
 
 // friendly eyes looking along +z
-const eyes = (part, x, y, z, s, gap, tilt = 0) => [-1, 1].flatMap((k) => [part(sph, '#ffffff', [x + k * gap, y, z], [0, 0, 0], [s, s * 1.15, s * 0.6]), part(lowSph, '#16161f', [x + k * gap * 0.93, y + tilt, z + s * 0.45], [0, 0, 0], [s * 0.52, s * 0.6, s * 0.3]), part(lowSph, '#ffffff', [x + k * gap * 0.93 + s * 0.16, y + tilt + s * 0.24, z + s * 0.72], [0, 0, 0], s * 0.15)]);
+export const eyes = (part, x, y, z, s, gap, tilt = 0) => [-1, 1].flatMap((k) => [part(sph, '#ffffff', [x + k * gap, y, z], [0, 0, 0], [s, s * 1.15, s * 0.6]), part(lowSph, '#16161f', [x + k * gap * 0.93, y + tilt, z + s * 0.45], [0, 0, 0], [s * 0.52, s * 0.6, s * 0.3]), part(lowSph, '#ffffff', [x + k * gap * 0.93 + s * 0.16, y + tilt + s * 0.24, z + s * 0.72], [0, 0, 0], s * 0.15)]);
 // a tapering tube with round ends: tails, necks and tentacles
-const chain = (part, c, pts, r0, r1, n = 12, c2 = null) => {
+export const chain = (part, c, pts, r0, r1, n = 12, c2 = null) => {
   const cv = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p))), seg = n * 2, rad = r0 > 0.3 ? 14 : 6, g = new THREE.TubeGeometry(cv, seg, 1, rad), p = g.attributes.position, q = new V3();
   for (let i = 0; i <= seg; i++) { cv.getPointAt(i / seg, q); const r = lerp(r0, r1, i / seg); for (let j = 0; j <= rad; j++) { const k = i * (rad + 1) + j; p.setXYZ(k, q.x + (p.getX(k) - q.x) * r, q.y + (p.getY(k) - q.y) * r, q.z + (p.getZ(k) - q.z) * r); } }
-  const out = [part(g, c)]; for (const [t, r] of [[0, r0], [1, r1]]) { cv.getPointAt(t, q); out.push(part(r0 > 0.3 ? sph : lowSph, c, [q.x, q.y, q.z], [0, 0, 0], r)); }
+  const out = [part(g, c)]; for (const [t, r] of [[0, r0], [1, r1]]) { cv.getPointAt(t, q); out.push(part(r0 > 0.3 ? sph : tiny, c, [q.x, q.y, q.z], [0, 0, 0], r)); }
   if (c2) for (let i = 1; i < n; i++) { cv.getPointAt(i / n, q); const r = lerp(r0, r1, i / n); for (const e of [-1, 1]) out.push(part(lowSph, c2, [q.x + e * r * 0.62, q.y + r * 0.5, q.z], [0, 0, 0], r * 0.42)); }
   return out;
 };
-const place = (W, obj, sp, { y = 0, s = 1, face = true } = {}) => { obj.position.set(sp[0], W.heightAt(sp[0], sp[1]) + y, sp[1]); obj.scale.setScalar(s); if (face) W.faceTrack(obj, sp[0], sp[1]); obj.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); obj.userData.look = s; W.add(obj); return obj; };
+export const place = (W, obj, sp, { y = 0, s = 1, face = true } = {}) => { obj.position.set(sp[0], W.heightAt(sp[0], sp[1]) + y, sp[1]); obj.scale.setScalar(s); if (face) W.faceTrack(obj, sp[0], sp[1]); obj.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); obj.userData.look = s; W.add(obj); return obj; };
 // objects moved every frame from one instanced mesh
-function movers(W, geo, mat, list, step, shadow = true) {
+export function movers(W, geo, mat, list, step, shadow = true) {
   const m = W.add(new THREE.InstancedMesh(geo, mat, list.length)), o = new THREE.Object3D();
   m.castShadow = shadow; m.frustumCulled = false;
   list.forEach((l, k) => { if (l.c) m.setColorAt(k, l.c); });
   W.updaters.push((dt, t) => { list.forEach((l, k) => { o.rotation.set(0, 0, 0); o.scale.setScalar(l.s || 1); step(o, l, t, dt, k); o.updateMatrix(); m.setMatrixAt(k, o.matrix); }); m.instanceMatrix.needsUpdate = true; });
   return m;
 }
-const stripes = (geo, cols, n) => { const p = geo.attributes.position, a = new Float32Array(p.count * 3), K = cols.map(C); for (let i = 0; i < p.count; i++) { const c = K[Math.floor(((Math.atan2(p.getZ(i), p.getX(i)) + PI) / (2 * PI)) * n * 0.9999) % K.length]; a.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+export const stripes = (geo, cols, n) => { const p = geo.attributes.position, a = new Float32Array(p.count * 3), K = cols.map(C); for (let i = 0; i < p.count; i++) { const c = K[Math.floor(((Math.atan2(p.getZ(i), p.getX(i)) + PI) / (2 * PI)) * n * 0.9999) % K.length]; a.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
 
 // ================================================================== SUNNY BEACH
 function decorateBeach(W) {

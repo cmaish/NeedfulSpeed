@@ -53,16 +53,18 @@ export function groundMaterial(o = {}) {
   const rock = col(o.rock || '#8b8378'), sparkle = o.sparkle || 0, bump = o.bump ?? 0.4, vary = o.vary ?? 0.55, rockAmt = o.rockAmt ?? 0.85;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNoise: { value: noiseTexture() }, uNrm: { value: normalTexture() }, uRock: { value: rock }, uShoulder: { value: col(o.shoulder || '#f0dca6') }, uShore: { value: col(o.shore || '#e6d6a4') },
-      uSet: { value: new THREE.Vector4(sparkle, bump, vary, rockAmt) }, uWater: { value: o.waterY ?? -1e4 }, uWetG: { value: o.wet || 0 }, uTime: U.time, uCloud: U.cloud });
+      uSet: { value: new THREE.Vector4(sparkle, bump, vary, rockAmt) }, uWater: { value: o.waterY ?? -1e4 }, uWetG: { value: o.wet || 0 }, uTime: U.time, uCloud: U.cloud, uLay: { value: col(o.strata || '#ffffff') }, uLayK: { value: o.strata ? 1 : 0 } });
     sh.vertexShader = 'attribute float aRoad; varying float vRoad; varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normal; vRoad = aRoad;');
-    sh.fragmentShader = `varying float vRoad; varying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise, uNrm; uniform vec3 uRock, uShoulder, uShore; uniform vec4 uSet; uniform float uWater, uWetG, uTime, uCloud; ${CLOUD_GLSL}\n` + sh.fragmentShader
+    sh.fragmentShader = `varying float vRoad; varying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise, uNrm; uniform vec3 uRock, uShoulder, uShore; uniform vec4 uSet; uniform float uWater, uWetG, uTime, uCloud, uLayK; uniform vec3 uLay; ${CLOUD_GLSL}\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 gp = vWP.xz; float gd = length(vViewPosition); float gf = 1.0 / (1.0 + gd * 0.02);
         float n1 = texture2D(uNoise, gp * 0.0091).r, n2 = texture2D(uNoise, gp * 0.047 + 0.3).g, n3 = texture2D(uNoise, gp * 0.31).b, n4 = texture2D(uNoise, gp * 1.3).b;
         diffuseColor.rgb *= 1.0 + ((n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.5 + (n3 - 0.5) * 0.7 * gf + (n4 - 0.5) * 0.5 * gf * gf) * uSet.z;
         float slope = 1.0 - normalize(vWN).y;
         float rk = smoothstep(0.2, 0.36, slope + (n2 - 0.5) * 0.16) * uSet.w;
-        diffuseColor.rgb = mix(diffuseColor.rgb, uRock * (0.55 + n3 * 0.5 + n1 * 0.35), rk);
+        float lay = vWP.y + (n1 - 0.5) * 9.0 + (n2 - 0.5) * 2.0; // layers of coloured rock
+        vec3 rockC = mix(uRock, uLay, uLayK * smoothstep(-0.25, 0.25, sin(lay * 0.9) * 0.6 + sin(lay * 0.37 + 1.0) * 0.6)) * (1.0 - uLayK * 0.3 * smoothstep(0.82, 0.95, sin(lay * 1.7 + 0.6)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * (0.55 + n3 * 0.5 + n1 * 0.35), rk);
         float sho = smoothstep(12.3, 11.6, vRoad + (n2 - 0.5) * 2.2 + (n3 - 0.5) * 1.6);
         diffuseColor.rgb = mix(diffuseColor.rgb, uShoulder * (0.72 + n3 * 0.4 + (n4 - 0.5) * 0.4 * gf), sho);
         float above = vWP.y - uWater, beach = smoothstep(1.9, 0.9, above + (n2 - 0.5) * 1.0 + (n3 - 0.5) * 0.5);

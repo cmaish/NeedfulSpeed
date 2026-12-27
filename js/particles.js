@@ -16,6 +16,7 @@ class Sprites {
       transparent: true, depthWrite: false, blending: smoke ? THREE.NormalBlending : THREE.AdditiveBlending,
       vertexShader: `attribute vec4 aCol; attribute vec2 aDat; uniform float uH; varying vec4 vC; varying float vR;
         void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vR = aDat.y;
+          ${smoke ? '// sit a little nearer than it is, so the road does not slice the puff flat\n          vec4 nq = projectionMatrix * vec4(mv.xy, min(mv.z + aDat.x * 0.55, -0.15), 1.0); gl_Position.z = nq.z / nq.w * gl_Position.w;' : ''}
           float px = aDat.x * projectionMatrix[1][1] * uH / max(0.1, -mv.z); gl_PointSize = clamp(px, 0.0, 700.0);
           vC = aCol; vC.a *= ${smoke ? 'smoothstep(2.0, 8.0, -mv.z)' : 'smoothstep(1.0, 3.0, -mv.z)'}; }`,
       fragmentShader: smoke ? `uniform sampler2D uNoise; uniform vec3 uSun, uLit, uDark; varying vec4 vC; varying float vR;
