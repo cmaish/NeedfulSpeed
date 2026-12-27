@@ -947,12 +947,8 @@ function raceCam(dt, r) {
   camera.updateProjectionMatrix();
 }
 
-function chaseCam(dt, r, k = 0) {
-  const far = O.camera === 'far' && r.isPlayer ? 1.45 : 1;
-  let dist = far * (r.def.camDist || 9.8) * backOff() * (0.55 + 0.45 * r.scale);
-  let h = (far > 1 ? 1.3 : 1) * (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.6 + 0.4 * r.scale);
-  cam.heading = dampAngle(cam.heading, r.heading, 4.5, dt);
-  const fx_ = Math.sin(cam.heading), fz_ = Math.cos(cam.heading);
+// how much another car gets between r and a camera dist behind it, 0..1
+function crowding(r, dist, fx_, fz_) {
   let block = 0;
   const test = (x, z) => {
     const dx = x - r.x, dz = z - r.z;
@@ -966,6 +962,16 @@ function chaseCam(dt, r, k = 0) {
     test(o.x, o.z);
     for (const c of o.cars) test(c.root.position.x, c.root.position.z);
   }
+  return block;
+}
+
+function chaseCam(dt, r, k = 0) {
+  const far = O.camera === 'far' && r.isPlayer ? 1.45 : 1;
+  let dist = far * (r.def.camDist || 9.8) * backOff() * (0.55 + 0.45 * r.scale);
+  let h = (far > 1 ? 1.3 : 1) * (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.6 + 0.4 * r.scale);
+  cam.heading = dampAngle(cam.heading, r.heading, 4.5, dt);
+  const fx_ = Math.sin(cam.heading), fz_ = Math.cos(cam.heading);
+  const block = crowding(r, dist, fx_, fz_);
   cam.lift = damp(cam.lift, Math.min(1, block * 1.6), 2.5, dt);
   h += cam.lift * 3.2; dist -= cam.lift * 1.5;
   cam.fly = damp(cam.fly || 0, r.flying ? 1 : 0, 2, dt);
@@ -1001,10 +1007,11 @@ function countdownCam(dt, r) {
   const e = smoothstep(0, 1, clamp((state.countT - 0.2) / 3.4, 0, 1));
   const fx_ = Math.sin(r.heading), fz_ = Math.cos(r.heading), rx = -Math.cos(r.heading), rz = Math.sin(r.heading);
   const dist = (r.def.camDist || 9.8) * backOff();
-  const arc = Math.sin(e * Math.PI);
-  const a = { x: r.x + fx_ * 7.5, y: r.y + 1.8, z: r.z + fz_ * 7.5 };
-  const b = { x: r.x - fx_ * dist, y: r.y + 4.4, z: r.z - fz_ * dist };
-  setCam(lerp(a.x, b.x, e) + rx * arc * 9, lerp(a.y, b.y, e) + arc * 2.5, lerp(a.z, b.z, e) + rz * arc * 9,
+  // start face to face in the gap between the lanes, then swing up over the grid
+  const arc = Math.sin(e * Math.PI), side = -Math.sign(r.lat || 1) * ((1 - e) * 3.2 + arc * 2.2);
+  cam.lift = Math.min(1, crowding(r, dist, fx_, fz_) * 1.6);
+  const along = lerp(7, -dist + cam.lift * 1.5, e);
+  setCam(r.x + fx_ * along + rx * side, r.y + lerp(1.9, 4.4 + cam.lift * 3.2, e) + arc * 4, r.z + fz_ * along + rz * side,
     lerp(r.x, r.x + fx_ * 5, e), r.y + lerp(1.2, 0.5, e), lerp(r.z, r.z + fz_ * 5, e), dt);
   cam.heading = r.heading; cam.y = r.y;
   camera.fov = baseFov(); camera.updateProjectionMatrix();
