@@ -1,7 +1,8 @@
 // Cups: three races in a row for points, with a shiny trophy at the end.
 import * as THREE from 'three';
 import { storage } from './util.js';
-import { mergeParts, part } from './geo.js';
+import { mergeParts, part, roundedBox } from './geo.js';
+import { decal } from './textures.js';
 
 // each round is a world, a track and, if the cup wants one, its own sky
 export const CUPS = [
@@ -53,4 +54,23 @@ export function buildTrophy(place) {
   ]), metal);
   const base = new THREE.Mesh(mergeParts([part(new THREE.CylinderGeometry(0.62, 0.72, 0.34, 40), '#7a3f9a', [0, 0.47, 0]), part(new THREE.CylinderGeometry(0.82, 0.92, 0.32, 40), '#4a2470', [0, 0.16, 0])]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }));
   cup.castShadow = base.castShadow = true; g.add(cup, base); return g;
+}
+
+// the shelves in the garage: a trophy for every cup won, and a shadow of the ones still to win
+export function buildShelf() {
+  const g = new THREE.Group(), shade = new THREE.MeshStandardMaterial({ color: '#2c5f7c', roughness: 0.9 }), slots = [];
+  const wood = new THREE.Mesh(mergeParts([0, 1.62].flatMap((y) => [part(roundedBox(3.05, 0.16, 0.9, 0.05), '#b8793f', [0, y, 0]), part(roundedBox(3.05, 0.42, 0.08, 0.03), '#fff0d2', [0, y - 0.14, 0.44])])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  wood.castShadow = wood.receiveShadow = true; g.add(wood);
+  const tags = decal(768, 256, (c) => { c.font = '104px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; CUPS.forEach((q, k) => c.fillText(q.emoji, 128 + (k % 3) * 256, k < 3 ? 64 : 192)); });
+  for (const r of [0, 1]) { const geo = new THREE.PlaneGeometry(3.05, 0.5), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.5 + (r ? 0 : 0.5)); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tags, transparent: true })); m.position.set(0, (r ? 0 : 1.62) - 0.14, 0.49); g.add(m); }
+  const sync = () => CUPS.forEach((q, k) => {
+    const place = trophies.get(q.id), was = slots[k]; if (was && was.place === place) return;
+    if (was) { g.remove(was.o); was.o.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== shade) o.material.dispose(); } }); }
+    const o = buildTrophy(place || 1); o.scale.setScalar(0.37); o.position.set(((k % 3) - 1) * 1.017, (k < 3 ? 1.62 : 0) + 0.08, 0);
+    o.traverse((m) => { if (m.isMesh) { m.castShadow = false; if (!place) { m.material.dispose(); m.material = shade; } } });
+    slots[k] = { place, o }; g.add(o);
+  });
+  sync();
+  g.userData = { sync, anim: (t) => slots.forEach((s, k) => { s.o.rotation.y = s.place ? Math.sin(t * 0.8 + k) * 0.5 : 0; }) };
+  return g;
 }

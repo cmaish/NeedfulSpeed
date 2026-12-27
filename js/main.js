@@ -20,7 +20,8 @@ import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } fro
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 import { silly, readSilly, sillyLook, buildSilly, syncSilly, Disco } from './silly.js';
-import { CUPS, CupRun, trophies, TROPHY, buildTrophy } from './cups.js';
+import { CUPS, CupRun, trophies, TROPHY, buildTrophy, buildShelf } from './cups.js';
+import { WHEELS, HORNS, setWheels } from './dressup.js';
 
 const THEMES = ['meadow', 'beach', 'city', 'dino', 'candy', 'canyon', 'toys', 'sea', 'clouds', 'snow', 'spooky', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES, ...THEMES3].find((t) => t.id === id));
 const $ = (id) => document.getElementById(id);
@@ -66,8 +67,9 @@ const trailDef = () => TRAILS.find((t) => t.id === trailId) || TRAILS[0];
 function dress(def) {
   const l = looks[def.id] || {};
   applyPaint(getModel(def), l.c || '', l.f || 'shiny');
-  setHat(getModel(def), l.h || '');
+  setHat(getModel(def), l.h || ''); setWheels(getModel(def), l.w || '');
 }
+const hornOf = (def) => (looks[def.id] || {}).n || def.horn;
 const models = new Map();
 const getModel = (def) => { if (!models.has(def.id)) { const m = buildVehicle(def); models.set(def.id, m); sillyLook(m); } return models.get(def.id); };
 
@@ -394,7 +396,7 @@ class Racer {
         this.honkAI = rnd(6, 16);
         this.honk = 1; this.hop(3.5);
         if (silly.confetti && near(this, 40)) fx.confettiPop(this.x, this.y + 2, this.z, 24);
-        if (near(this, 30)) sound.horn(this.def.horn, 0.3);
+        if (near(this, 30)) sound.horn(hornOf(this.def), 0.3);
       }
     }
     if (silly.boing && !this.airborne && !this.flying && this.speed > 4 && (this.boingT = (this.boingT ?? rnd(0, 0.6)) - dt) < 0) { this.boingT = rnd(0.28, 0.4); this.hop(silly.moon ? 4.2 : 6.4); this.model.kick(1.6); if (this.isPlayer) sound.boing(); }
@@ -1072,6 +1074,7 @@ function buildShowroom() {
   atm.grade = { ...atm.grade, vig: 0.42 };
   const stage = new THREE.Group(); s.add(stage); // outdoors, for the podium
   const room = buildWorkshop(); s.add(room); // the garage
+  show.shelf = buildShelf(); show.shelf.position.set(4.78, 3.05, -10.45); room.add(show.shelf);
   stage.add(makeSkyDome(300, atm));
   s.environment = makeEnvironment(renderer, atm, '#d9b98a');
   s.environmentIntensity = 0.85;
@@ -1191,7 +1194,7 @@ function updateShowDeco(dt) {
     o.scale.set(0.9, 1.1, 0.9); o.updateMatrix(); show.balloons.setMatrixAt(i, o.matrix);
   });
   show.balloons.instanceMatrix.needsUpdate = true;
-  if (show.room.visible) show.room.userData.anim(T);
+  if (show.room.visible) { show.room.userData.anim(T); show.shelf.userData.anim(T); }
   show.fx.update(dt);
 }
 
@@ -1252,7 +1255,7 @@ function updatePodium(dt) {
     w.v -= 30 * dt; w.hop = Math.max(0, w.hop + w.v * dt);
     if (w.hop === 0) {
       w.v = 0;
-      if (Math.random() < dt * (w.place === 1 ? 1.4 : 0.6)) { w.v = w.place === 1 ? 8 : 5; w.m.kick(2); if (w.me) sound.horn(w.m.def.horn, 0.35); }
+      if (Math.random() < dt * (w.place === 1 ? 1.4 : 0.6)) { w.v = w.place === 1 ? 8 : 5; w.m.kick(2); if (w.me) sound.horn(hornOf(w.m.def), 0.35); }
     }
     w.m.root.position.y = w.base + w.hop;
     w.m.root.rotation.y = Math.sin(T * 0.8 + w.place) * 0.35;
@@ -1294,7 +1297,7 @@ function resnap(i) {
 }
 
 // ---------------------------------------------------------------- garage tabs
-const TABS = [['cars', '🚗', 'Cars'], ['paint', '🎨', 'Paint'], ['finish', '✨', 'Finish'], ['hat', '🎩', 'Hats'], ['trail', '🌈', 'Boost trails']];
+const TABS = [['cars', '🚗', 'Cars'], ['paint', '🎨', 'Paint'], ['finish', '✨', 'Finish'], ['hat', '🎩', 'Hats'], ['wheel', '🛞', 'Wheels'], ['trail', '🌈', 'Boost trails'], ['horn', '📯', 'Horns']];
 let tab = 'cars', dirtyCar = -1;
 function buildTabs() {
   $('tabs').innerHTML = '';
@@ -1304,6 +1307,17 @@ function buildTabs() {
     b.addEventListener('click', () => { sound.init(); sound.pop(); setTab(id); sound.say(name); });
     $('tabs').appendChild(b);
   }
+  const d = document.createElement('button'); d.textContent = '🎲'; d.title = 'Surprise me!'; d.className = 'dice'; d.setAttribute('aria-label', 'Surprise me!');
+  d.addEventListener('click', () => { sound.init(); surpriseLook(); d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll'); }); $('tabs').appendChild(d);
+}
+// a whole new outfit at the roll of a dice
+function surpriseLook() {
+  const def = VEHICLES[selIdx], any = (a, no = 0) => (Math.random() < no ? '' : pickOne(a.slice(1))), c = any(PAINTS, 0.15);
+  looks[def.id] = { ...(looks[def.id] || {}), c, f: pickOne(FINISHES).id, h: any(HATS, 0.1).id || '', w: any(WHEELS, 0.15).id || '' }; storage.set('looks', looks);
+  dress(def); dirtyCar = selIdx;
+  show.hopV = 8; show.model?.kick(4); show.honk = 1; sound.pop(); sound.powerUp(); sound.say(pickOne(['Ta da!', 'Wow!', 'Looking good!', 'Fancy!']), { pitch: 1.6 });
+  show.fx.confettiPop(0, 2.6, 0, 50); show.fx.burst(0, 2.6, 1, 40, 8, c ? [c, '#ffffff', '#ffe14d'] : undefined, 0.26, 0.9);
+  if (tab === 'cars') flushThumb(); else buildStrip();
 }
 function flushThumb() { if (dirtyCar >= 0) { const i = dirtyCar; dirtyCar = -1; resnap(i); if (state.mode === 'select') placeShowModel(VEHICLES[selIdx], false); } }
 function setTab(id) {
@@ -1334,6 +1348,11 @@ function buildStrip() {
   if (tab === 'paint') for (const c of PAINTS) add({ name: c ? 'Paint colour' : 'Own colour', emoji: c ? '' : '↩️' }, (l.c || '') === c, () => change('c', c), c || def.color);
   if (tab === 'finish') for (const f of FINISHES) add(f, (l.f || 'shiny') === f.id, () => change('f', f.id, f.name + '!'));
   if (tab === 'hat') for (const h of HATS) add(h, (l.h || '') === h.id, () => change('h', h.id, h.id ? h.name + '!' : 'No hat!'));
+  if (tab === 'wheel') for (const w of WHEELS) add(w, (l.w || '') === w.id, () => change('w', w.id, w.name + '!'));
+  if (tab === 'horn') for (const h of HORNS) add(h, (l.n || '') === h.id, () => {
+    looks[def.id] = { ...(looks[def.id] || {}), n: h.id }; storage.set('looks', looks);
+    show.hopV = 5; show.model?.kick(3); show.honk = 1; sound.horn(h.id || def.horn, 0.9); show.fx.burst(0, 2.6, 1, 10, 5, undefined, 0.2, 0.6);
+  });
   if (tab === 'trail') for (const t of TRAILS) add(t, trailId === t.id, () => { trailId = t.id; storage.set('trail', t.id); trails[0].setColors(t.cols); sound.boost(); sound.say(t.name + '!'); show.fx.burst(0, 2.2, 1.5, 60, 9, t.spark.concat(t.cols.slice(1, 5)), 0.3, 1.1); });
 }
 
@@ -1372,7 +1391,7 @@ function selectCar(i, speak = true) {
   [...$('thumbs').children].forEach((b, k) => b.classList.toggle('sel', k === selIdx));
   $('thumbs').children[selIdx]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   if (speak) {
-    sound.horn(def.horn, 0.8);
+    sound.horn(hornOf(def), 0.8);
     show.honk = 1;
     show.fx.confettiPop(0, 2.5, 0, 30);
     setTimeout(() => sound.say(def.say), 250);
@@ -1510,7 +1529,7 @@ function goSelect(who = 0) {
   picking = who; selIdx = picks[who];
   $('who').hidden = playerCount < 2; $('who').textContent = `Player ${who + 1}`; $('who').className = who ? 'p2' : 'p1';
   [...$('thumbs').children].forEach((b, k) => b.classList.toggle('taken', who > 0 && k === picks[0]));
-  resetShowroom();
+  resetShowroom(); show.shelf.userData.sync();
   state.mode = 'select';
   showroomCam();
   while (show.slot.children.length) show.slot.remove(show.slot.children[0]);
@@ -1682,7 +1701,7 @@ function playerHonk(pn = 0) {
   const p = players[typeof pn === 'number' ? pn : 0];
   if (!p || p.honkCD > 0) return;
   p.honkCD = 0.7; p.honk = 1;
-  sound.horn(p.def.horn);
+  sound.horn(hornOf(p.def));
   if (silly.confetti) fx.confettiPop(p.x, p.y + 2 * p.scale, p.z, 70);
   p.hop(5.2);
   p.model.kick(2);
@@ -1692,7 +1711,7 @@ function playerHonk(pn = 0) {
     setTimeout(() => {
       const r = pickOne(nearby);
       if (!r || !racers.includes(r)) return;
-      r.honk = 1; r.hop(4); sound.horn(r.def.horn, 0.4);
+      r.honk = 1; r.hop(4); sound.horn(hornOf(r.def), 0.4);
     }, 750);
   }
 }
@@ -1728,12 +1747,12 @@ function bindInput() {
     if (state.mode === 'select') {
       sound.init();
       show.honk = 1; show.hopV = 7; show.model?.kick(3);
-      sound.horn(VEHICLES[selIdx].horn, 0.8);
+      sound.horn(hornOf(VEHICLES[selIdx]), 0.8);
       return;
     }
     if (state.mode === 'podium') {
       const w = show.winners.find((x) => x.me);
-      if (w && w.hop === 0) { w.v = 9; sound.horn(w.m.def.horn, 0.7); }
+      if (w && w.hop === 0) { w.v = 9; sound.horn(hornOf(w.m.def), 0.7); }
       return;
     }
     if (state.mode !== 'race' && state.mode !== 'countdown') return;

@@ -24,7 +24,9 @@ One player, or two on a split screen. It runs in the browser, works offline once
 | 🐞 | **Dotty** – ladybird whose shell opens so she can flutter when she boosts | bicycle bell |
 | 🌭 | **Hot Diggity** – hot dog with a mustard squiggle and a little flag | *ah-ooga* |
 
-In the garage every vehicle can have a new paint colour, a finish (glitter, spots, stripes, rainbow, gold, chrome and more), a hat and a boost trail.
+In the garage every vehicle can have a new paint colour, one of fourteen finishes (glitter, spots, cow patches, hearts, sprinkles,
+lava, galaxy, gold and more), one of sixteen hats, fancy wheels (pizza, lemon, candy, glowing…), a different horn and a boost trail.
+The 🎲 picks a whole surprise outfit. Trophies won in cups go on the shelf on the wall.
 
 All characters, scenery, music and sound effects are original and generated in code. The only pictures are screenshots of the worlds for the menu (`img/`).
 
@@ -54,7 +56,7 @@ Pick day, sunset or night, and the weather too.
 
 Tap 🏆 on the world screen for a cup: three short races in a row against the same friends, with points after each one and a
 big shiny trophy at the end. There are six: Sunshine, Adventure, Sweet Dreams, Moonlight, Silly Shapes and a Mystery Cup that is
-different every time. Your best trophy stays on the card. Cups work with two players too.
+different every time. Your best trophy stays on the card, and on the shelf in the garage. Cups work with two players too.
 
 ## Silly stuff (🤪)
 
@@ -154,6 +156,7 @@ js/props.js         stars, gift boxes, block towers, beach balls, balloon arches
 js/vehicles.js, js/vehicles2.js the sixteen vehicles, faces, decals and animation
 js/rears.js         what you see from behind: windows, waving friends, bumpers and stickers
 js/garage.js        paint, finishes, hats, boost trails and the workshop
+js/dressup.js       more hats, fancy wheels, the list of horns
 js/silly.js         silly switches, disco lights
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails

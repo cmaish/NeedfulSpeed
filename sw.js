@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v14';
+const VERSION = 'needful-speed-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,7 @@ const ASSETS = [
   './js/themes.js', './js/themes2.js', './js/themes3.js', './js/courses.js',
   './js/props.js', './js/modes.js',
   './js/post.js',
-  './js/vehicles.js', './js/vehicles2.js', './js/rears.js', './js/drawn.js', './js/drawpad.js', './js/cups.js', './js/silly.js',
+  './js/vehicles.js', './js/vehicles2.js', './js/rears.js', './js/drawn.js', './js/drawpad.js', './js/cups.js', './js/silly.js', './js/dressup.js',
   './js/particles.js',
   './js/audio.js',
   './js/textures.js',

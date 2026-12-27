@@ -321,6 +321,29 @@ export class Sound {
         }
         break;
       }
+      case 'meow':
+        this.tone({ type: 'sawtooth', f: 430, f2: 880, f3: 360, glide: 0.26, dur: 0.85, att: 0.05, rel: 0.14, vol: v(0.2), vib: [6, 10], filter: ['bandpass', 1100, 2.5, 1900] });
+        this.tone({ type: 'triangle', f: 432, f2: 884, f3: 362, glide: 0.26, dur: 0.85, att: 0.05, rel: 0.14, vol: v(0.12) });
+        break;
+      case 'woof':
+        for (const t of [0, 0.3]) { this.tone({ type: 'sawtooth', f: 330, f2: 130, t, dur: 0.13, att: 0.008, rel: 0.07, vol: v(0.34), filter: ['lowpass', 1100, 3] }); this.noise({ t, dur: 0.12, f: 900, q: 1, vol: v(0.2) }); }
+        break;
+      case 'rooster':
+        for (const [t, a, b, d] of [[0, 520, 640, 0.1], [0.15, 640, 660, 0.09], [0.29, 660, 900, 0.16], [0.5, 1020, 560, 0.75]]) this.tone({ type: 'sawtooth', f: a, f2: b, t, dur: d, att: 0.02, rel: 0.06, vol: v(0.2), vib: [18, 14], filter: ['bandpass', 1700, 1.8] });
+        break;
+      case 'laugh':
+        [660, 720, 640, 700, 610, 660, 560].forEach((f, i) => { this.tone({ type: 'sawtooth', f, f2: f * 0.82, t: i * 0.125, dur: 0.065, att: 0.008, rel: 0.035, vol: v(0.17), filter: ['bandpass', 1500, 1.6] }); this.noise({ t: i * 0.125, dur: 0.06, f: 2400, q: 0.8, vol: v(0.06) }); });
+        break;
+      case 'fanfare':
+        for (const [n, t, d] of [[67, 0, 0.1], [67, 0.14, 0.1], [67, 0.28, 0.1], [72, 0.42, 0.28], [71, 0.76, 0.12], [72, 0.92, 0.7]]) for (const [k, x] of [[0, 0.13], [-5, 0.08], [-12, 0.08]]) this.tone({ type: 'sawtooth', f: midi(n + k), t, dur: d, att: 0.02, rel: 0.08, vol: v(x), filter: ['lowpass', 1300, 1, 2800] });
+        break;
+      case 'cuckoo':
+        for (const t of [0, 0.75]) for (const [f, dt] of [[784, 0], [622, 0.28]]) { this.tone({ type: 'sine', f, t: t + dt, dur: 0.2, att: 0.02, rel: 0.12, vol: v(0.3) }); this.tone({ type: 'triangle', f: f / 2, t: t + dt, dur: 0.2, att: 0.02, rel: 0.12, vol: v(0.1) }); }
+        break;
+      case 'boing':
+        this.tone({ type: 'sine', f: 140, f2: 620, dur: 0.6, rel: 0.25, vol: v(0.3), vib: [16, 60] }); this.tone({ type: 'triangle', f: 280, f2: 1240, dur: 0.5, rel: 0.25, vol: v(0.08), vib: [16, 110] });
+        break;
+      case 'rude': this.toot(vol * 1.1); break;
       default:
         this.tone({ type: 'square', f: 420, dur: 0.15, vol: v(0.15) });
         this.tone({ type: 'square', f: 420, t: 0.2, dur: 0.25, vol: v(0.15) });
@@ -338,11 +361,11 @@ export class Sound {
     this.tone({ type: 'sawtooth', f: 180, f2: 900, dur: 0.45, rel: 0.2, vol: 0.12, filter: ['lowpass', 1500, 1] });
   }
   // a very rude noise
-  toot() {
+  toot(vol = 1) {
     const f = 95 + Math.random() * 60, d = 0.45 + Math.random() * 0.35;
-    this.tone({ type: 'sawtooth', f: f * 1.25, f2: f * 0.7, dur: d, att: 0.02, rel: 0.08, vol: 0.34, vib: [31, 26], filter: ['lowpass', 620, 3] });
-    this.tone({ type: 'square', f: f * 0.63, f2: f * 0.36, dur: d, att: 0.02, rel: 0.08, vol: 0.13, vib: [27, 14], filter: ['lowpass', 420, 2] });
-    this.noise({ dur: d, f: 320, f2: 180, q: 0.9, vol: 0.16, att: 0.02 });
+    this.tone({ type: 'sawtooth', f: f * 1.25, f2: f * 0.7, dur: d, att: 0.02, rel: 0.08, vol: 0.34 * vol, vib: [31, 26], filter: ['lowpass', 620, 3] });
+    this.tone({ type: 'square', f: f * 0.63, f2: f * 0.36, dur: d, att: 0.02, rel: 0.08, vol: 0.13 * vol, vib: [27, 14], filter: ['lowpass', 420, 2] });
+    this.noise({ dur: d, f: 320, f2: 180, q: 0.9, vol: 0.16 * vol, att: 0.02 });
   }
   boing(vol = 1) { this.tone({ type: 'sine', f: 190, f2: 480, dur: 0.16, rel: 0.12, vol: 0.13 * vol, vib: [22, 34] }); }
   jump() { this.tone({ type: 'sine', f: 330, f2: 990, dur: 0.38, rel: 0.1, vol: 0.25 }); }

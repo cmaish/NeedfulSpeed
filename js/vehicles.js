@@ -215,8 +215,8 @@ export class Model {
       const spin = new THREE.Group();
       pivot.add(spin);
       this.mesh(tireGeo(r, w, lugs), M.tire, [0, 0, 0], [0, 0, 0], 1, spin);
-      this.mesh(wheelHubGeo(r, w, rim), M.vc, [0, 0, 0], [0, 0, 0], 1, spin);
-      this.wheels.push({ spin, r });
+      const hub = this.mesh(wheelHubGeo(r, w, rim), M.vc, [0, 0, 0], [0, 0, 0], 1, spin);
+      this.wheels.push({ spin, r, w, hub });
       if (steer) this.steerPivots.push(pivot);
     }
   }

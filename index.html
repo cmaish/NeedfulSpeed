@@ -107,6 +107,9 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
 #tabs { position: absolute; left: calc(3vmin + var(--safe-l)); bottom: calc(clamp(54px, 11.25vmin, 112px) + 7vmin + var(--safe-b)); display: flex; gap: 1.2vmin; }
 #tabs button { font-size: clamp(22px, 5vmin, 44px); width: 1.75em; height: 1.55em; padding: 0; border-radius: 0.5em; background: rgba(255,255,255,0.75); box-shadow: 0 0.12em 0 rgba(0,0,0,0.18); line-height: 1; transition: transform 0.12s; }
 #tabs button.sel { background: var(--yellow); transform: translateY(-0.12em); }
+#tabs .dice { background: linear-gradient(160deg, #ffb3e6, #a880ff); margin-left: 0.25em; }
+#tabs .dice.roll { animation: dice 0.6s cubic-bezier(.3,1.5,.5,1); }
+@keyframes dice { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(270deg) scale(1.4); } 100% { transform: rotate(360deg) scale(1); } }
 #strip { position: absolute; left: calc(2vmin + var(--safe-l)); right: calc(min(57vmin, 530px) + var(--safe-r)); bottom: calc(2vmin + var(--safe-b)); height: calc(clamp(54px, 11.25vmin, 112px) + 2.8vmin); display: flex; align-items: center; gap: 1.4vmin; overflow-x: auto; padding: 1.4vmin; scrollbar-width: none; }
 #strip::-webkit-scrollbar { display: none; }
 #strip button { flex: 0 0 auto; width: clamp(50px, 10.6vmin, 106px); aspect-ratio: 1; border-radius: 50%; background: var(--c, rgba(255,255,255,0.85)); font-size: clamp(26px, 5.8vmin, 58px); line-height: 1; padding: 0; box-shadow: 0 0.6vmin 0 rgba(0,0,0,0.18), inset 0 0.5vmin 0.6vmin rgba(255,255,255,0.45), inset 0 -0.7vmin 0.8vmin rgba(0,0,0,0.14); outline: 0.7vmin solid transparent; outline-offset: 0.2vmin; transition: transform 0.12s; }
