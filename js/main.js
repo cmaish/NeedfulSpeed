@@ -5,7 +5,9 @@ import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment, makeSkyDome } f
 import { THEMES as BASE_THEMES } from './themes.js';
 import { MORE_THEMES } from './themes2.js';
 import { MODES, MEDALS, fmtTime, best, runs, record, STEP, Ghost, paceRun } from './modes.js';
-import { COURSES, loopPoints, randomCourse, drawMap } from './courses.js';
+import { COURSES, loopPoints, randomCourse, shapePoints, drawMap } from './courses.js';
+import { tameLoop } from './drawn.js';
+import { DrawPad } from './drawpad.js';
 import { Stars, Gifts, Blocks, Balls, BalloonGates, CarWash, propSlots } from './props.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { makeFx, RainbowTrail, Skids } from './particles.js';
@@ -79,7 +81,13 @@ let picking = 0, picks = [selIdx, clamp(storage.get('car2', 1), 0, VEHICLES.leng
 let worldIdx = Math.max(0, THEMES.findIndex((t) => t.id === storage.get('worldId', 'meadow')));
 let courseIdx = Math.max(0, COURSES.findIndex((c) => c.id === (params.get('course') || storage.get('course', 'home'))));
 let surpriseSeed = +(params.get('seed') || 0) || Math.floor(Math.random() * 1e6);
-const coursePoints = (c, theme) => (c.loop ? loopPoints(c.loop) : c.id === 'surprise' ? randomCourse(surpriseSeed) : theme.track);
+// the track drawn by hand: its line is saved, the road is worked out from it
+const mine = { line: storage.get('drawing', null), pts: null, for: null };
+const myPoints = () => { if (!mine.line) return null; if (mine.for !== mine.line) { mine.pts = tameLoop(mine.line); mine.for = mine.line; } return mine.pts; };
+if (COURSES[courseIdx].id === 'mine' && !mine.line) courseIdx = 0;
+const courseTag = (c) => c.id + (c.id === 'surprise' ? surpriseSeed : c.id === 'mine' && mine.line ? hash(mine.line.join()) : '');
+const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const coursePoints = (c, theme) => (c.loop ? loopPoints(c.loop) : c.shape ? shapePoints(c) : c.id === 'surprise' ? randomCourse(surpriseSeed) : (c.id === 'mine' && myPoints()) || theme.track);
 let loadedTheme = null, headlamp = null;
 let T = 0, last = performance.now(), paused = false;
 const tmpP = {}, proj = {};
@@ -147,7 +155,7 @@ async function loadWorld(i, withScreen = true) {
   const theme = THEMES[i];
   worldIdx = i; storage.set('worldId', theme.id);
   const course = COURSES[courseIdx];
-  const key = `${theme.id}|${course.id}${course.id === 'surprise' ? surpriseSeed : ''}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
+  const key = `${theme.id}|${courseTag(course)}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
   if (loadedTheme === key) return;
   if (withScreen) {
     showScreen('loading');
@@ -505,8 +513,8 @@ function clearRacers() {
   racers = []; players = []; player = null;
   if (ghost) { ghost.dispose(); ghost = null; }
 }
-const runKey = () => `${THEMES[worldIdx].id}|${COURSES[courseIdx].id}${COURSES[courseIdx].id === 'surprise' ? surpriseSeed : ''}|${O.speed}${O.mirror ? '|m' : ''}`;
-const bestKey = () => `${mode.id}|${THEMES[worldIdx].id}|${COURSES[courseIdx].id}`;
+const runKey = () => `${THEMES[worldIdx].id}|${courseTag(COURSES[courseIdx])}|${O.speed}${O.mirror ? '|m' : ''}`;
+const bestKey = () => `${mode.id}|${THEMES[worldIdx].id}|${COURSES[courseIdx].id === 'mine' ? courseTag(COURSES[courseIdx]) : COURSES[courseIdx].id}`;
 const score = (r) => (mode.id === 'pop' ? r.pops : r.stars);
 
 // star hunt and balloon party fill the track with extra things to collect
@@ -1330,7 +1338,7 @@ function selectCar(i, speak = true) {
 
 // ---------------------------------------------------------------- UI helpers
 function showScreen(id) {
-  for (const s of ['loading', 'title', 'select', 'worlds', 'courses', 'hud', 'hud2', 'finish']) $(s).classList.toggle('on', s === id);
+  for (const s of ['loading', 'title', 'select', 'worlds', 'courses', 'draw', 'hud', 'hud2', 'finish']) $(s).classList.toggle('on', s === id);
 }
 function bigText(text, cls = '') {
   const el = $('big').firstElementChild;
@@ -1493,8 +1501,9 @@ function goCourses() {
   [...$('courseCards').children].forEach((b, k) => {
     const c = COURSES[k], cv = b.querySelector('canvas');
     b.classList.toggle('sel', k === courseIdx);
-    if (c.id === 'surprise') { const g = cv.getContext('2d'); g.clearRect(0, 0, 240, 180); g.font = '110px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎁', 120, 98); }
+    if (c.id === 'surprise' || (c.id === 'mine' && !mine.line)) { const g = cv.getContext('2d'); g.clearRect(0, 0, 240, 180); g.font = '110px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c.id === 'mine' ? '✏️' : '🎁', 120, 98); }
     else drawMap(cv, coursePoints(c, t), { mirror: O.mirror });
+    if (c.id === 'mine') b.querySelector('.nm').textContent = mine.line ? '✏️ My Track' : 'Draw One!';
   });
   showScreen('courses');
 }
@@ -1512,7 +1521,26 @@ function syncModes() {
   for (const b of $('modeChips').children) { b.classList.toggle('sel', b.dataset.v === mode.id); b.setAttribute('aria-pressed', b.dataset.v === mode.id); b.hidden = playerCount > 1 && MODES[b.dataset.v].solo; }
 }
 
+// draw your own track
+let pad = null;
+function goDraw() {
+  sound.init(); sound.pop();
+  state.mode = 'draw'; showScreen('draw');
+  pad ||= new DrawPad($('paper'), {
+    ready(line) { mine.line = line; storage.set('drawing', line); $('drawGo').hidden = $('drawWipe').hidden = false; sound.fanfare(); sound.say('Wow! What a great track!'); },
+    start() { $('drawGo').hidden = $('drawWipe').hidden = true; sound.pop(); },
+    tick() { sound.star(Math.floor(Math.random() * 6)); },
+    tooSmall() { sound.say('Draw a big wiggly line!'); },
+  });
+  pad.emoji = VEHICLES[picks[0]].emoji;
+  pad.open(mine.line);
+  $('drawGo').hidden = $('drawWipe').hidden = !mine.line;
+  sound.say(mine.line ? 'Here is your track! Draw a new one, or press go!' : 'Draw a track with your finger!');
+}
+async function raceDrawing() { courseIdx = COURSES.findIndex((c) => c.id === 'mine'); storage.set('course', 'mine'); await loadWorld(worldIdx); startRace(); }
+
 async function pickCourse(i) {
+  if (COURSES[i].id === 'mine') { goDraw(); return; }
   sound.init(); sound.pop();
   courseIdx = i; storage.set('course', COURSES[i].id);
   if (COURSES[i].id === 'surprise') surpriseSeed = Math.floor(Math.random() * 1e6);
@@ -1660,11 +1688,12 @@ function bindInput() {
       else if (state.mode === 'select') $('goBtn').click();
       else if (state.mode === 'worlds') pickWorld(worldIdx);
       else if (state.mode === 'courses') pickCourse(courseIdx);
+      else if (state.mode === 'draw' && !$('drawGo').hidden) raceDrawing();
     }
     if (k === 'escape' && !$('options').hidden) { closeOptions(); return; }
     if (k === 'escape' && state.mode === 'race') { setPitStop(!pitStop); return; }
     if (k === 'c' && state.mode === 'race') $('camBtn').click();
-    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds', 'courses'].includes(state.mode)) { if (state.mode === 'courses') goWorlds(); else goSelect(); }
+    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds', 'courses', 'draw'].includes(state.mode)) { if (state.mode === 'draw') goCourses(); else if (state.mode === 'courses') goWorlds(); else goSelect(); }
   });
   addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
@@ -1688,6 +1717,9 @@ function bindInput() {
   $('nextBtn').addEventListener('click', () => { sound.init(); selectCar(selIdx + 1); });
   $('goBtn').addEventListener('click', () => { sound.init(); sound.pop(); carChosen(); });
   $('worldsBack').addEventListener('click', () => { sound.pop(); goSelect(); });
+  $('drawBack').addEventListener('click', () => { sound.pop(); goCourses(); });
+  $('drawWipe').addEventListener('click', () => { sound.pop(); pad.open(null); $('drawGo').hidden = $('drawWipe').hidden = true; });
+  $('drawGo').addEventListener('click', () => { sound.init(); sound.pop(); raceDrawing(); });
   $('coursesBack').addEventListener('click', () => { sound.pop(); goWorlds(); });
   $('againBtn').addEventListener('click', async () => { sound.pop(); await loadWorld(worldIdx); startRace(); });
   $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
@@ -1797,6 +1829,7 @@ function pollPad() {
     else if (state.mode === 'select') { if (hit('l')) selectCar(selIdx - 1); if (hit('r')) selectCar(selIdx + 1); if (hit('a') || hit('s')) carChosen(); }
     else if (state.mode === 'worlds') { if (hit('l') || hit('r')) { worldIdx = (worldIdx + (now.r ? 1 : THEMES.length - 1)) % THEMES.length; goWorlds(); } if (hit('a')) pickWorld(worldIdx); if (hit('x')) goSelect(); }
     else if (state.mode === 'courses') { if (hit('l') || hit('r')) { courseIdx = (courseIdx + (now.r ? 1 : COURSES.length - 1)) % COURSES.length; goCourses(); } if (hit('a')) pickCourse(courseIdx); if (hit('x')) goWorlds(); }
+    else if (state.mode === 'draw') { if (hit('a') && !$('drawGo').hidden) raceDrawing(); if (hit('x')) goCourses(); }
     else if (state.mode === 'podium') { if (hit('a')) $('againBtn').click(); if (hit('x')) $('carsBtn').click(); }
   }
 }
@@ -1836,7 +1869,7 @@ function frame(now) {
 }
 
 function render() {
-  const indoors = state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses' || state.mode === 'podium';
+  const indoors = state.mode === 'draw' || state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses' || state.mode === 'podium';
   if (state.mode === 'loading') return;
   const atm = indoors ? show.atm : world.atm;
   if (post.atm !== atm) { post.atm = atm; post.setLook(atm); }
@@ -1863,6 +1896,7 @@ function aimLamp(r) {
 }
 
 function update(dt) {
+  if (state.mode === 'draw') { pad.update(dt); return; }
   if (state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses') { updateShowroom(dt); return; }
   if (state.mode === 'podium') { updatePodium(dt); return; }
   if (state.mode === 'loading') return;

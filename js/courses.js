@@ -1,6 +1,7 @@
 // Race courses. Any course can be driven in any world: each is a closed loop
 // drawn from a few numbers, and the jumps, boosts and tunnel find their own spots.
 import { mulberry32, smoothstep } from './util.js';
+import { tameLoop, SHAPES } from './drawn.js';
 
 // A loop described by radius wobbles, with a straight spliced in for the start.
 //   r: size, w: [[lobes, amount, phase]...], s: straight length, q: squash, h: [[bumps, height, phase]...]
@@ -69,8 +70,17 @@ export const COURSES = [
   { id: 'hills', name: 'Rolly Hills', emoji: '🎢', loop: { r: 126, q: 0.88, s: 97, w: [[2, 0.177, 2.65], [3, 0.055, 5.95], [4, 0.095, 1.49]], h: [[5, 9, 1.1], [2, 7, 1.56]] } },
   { id: 'star', name: 'Superstar', emoji: '⭐', loop: { r: 142, q: 0.95, s: 92, w: [[5, 0.187, 6.29]], h: [[5, 3, 0]] } },
   { id: 'tour', name: 'Grand Tour', emoji: '🌍', loop: { r: 189, q: 0.9, s: 108, w: [[2, 0.143, 5.7], [3, 0.222, 5.82], [4, 0.033, 3.96], [6, 0.044, 3.21]], h: [[3, 8, 1], [2, 5, 3]] } },
+  { id: 'heart', name: 'Big Heart', emoji: '❤️', shape: 'heart', hills: [[2, 6, 1], [3, 3, 2]] },
+  { id: 'cat', name: 'Kitty Cat', emoji: '🐱', shape: 'cat', hills: [[3, 5, 0], [2, 3, 2]] },
+  { id: 'whale', name: 'Big Whale', emoji: '🐳', shape: 'whale', hills: [[4, 5, 1], [2, 4, 0]] },
+  { id: 'mine', name: 'Draw One!', emoji: '✏️' },
   { id: 'surprise', name: 'Surprise!', emoji: '🎁' },
 ];
+const shaped = new Map();
+export function shapePoints(c) {
+  if (!shaped.has(c.id)) shaped.set(c.id, tameLoop(SHAPES[c.shape], { L: 880, hills: c.hills }));
+  return shaped.get(c.id);
+}
 
 // find good places for a tunnel, jumps and boost pads on any track
 export function placeFeatures(track, { gravity = 32 } = {}) {
@@ -98,6 +108,7 @@ export function placeFeatures(track, { gravity = 32 } = {}) {
 
 // a little map for the picker
 export function drawMap(canvas, pts, { road = '#ffffff', edge = '#23204a', mirror = false } = {}) {
+  if (pts.turn) { const c = Math.cos(pts.turn), s = Math.sin(pts.turn); pts = pts.map(([x, y, z]) => [x * c - z * s, y, x * s + z * c]); } // drawings are shown the way they were drawn
   const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, m = mirror ? -1 : 1, n = pts.length;
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[2] * m), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const pad = W * 0.13, k = Math.min((W - pad * 2) / (x1 - x0), (H - pad * 2) / (z1 - z0));
