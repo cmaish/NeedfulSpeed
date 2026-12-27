@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v4';
+const VERSION = 'needful-speed-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,7 @@ const ASSETS = [
   './vendor/three.module.min.js',
   './js/main.js',
   './js/world.js',
-  './js/gfx.js',
+  './js/garage.js', './js/gfx.js', './js/options.js',
   './js/nature.js',
   './js/ambient.js',
   './js/themes.js',

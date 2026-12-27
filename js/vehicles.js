@@ -116,8 +116,8 @@ function decoratedBody(drawShape, width, bevel, color, boxR, draw) {
   const base = { roughness: 0.3, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 };
   const mats = [
     paint(color),
-    new THREE.MeshPhysicalMaterial({ ...base, map: tex.left }),
-    new THREE.MeshPhysicalMaterial({ ...base, map: tex.right }),
+    new THREE.MeshPhysicalMaterial({ ...base, map: tex.left, userData: { side: true } }),
+    new THREE.MeshPhysicalMaterial({ ...base, map: tex.right, userData: { side: true } }),
   ];
   const mesh = new THREE.Mesh(geo, mats);
   return mesh;
@@ -359,6 +359,7 @@ export class Model {
       fl.mat.emissiveIntensity = on ? 6 : 0.08;
     }
     for (const a of this.anims) a(dt, t, st);
+    if (this._hatAnim) this._hatAnim(dt, st, t);
   }
 }
 
@@ -1062,7 +1063,7 @@ export const VEHICLES = [
   { id: 'tilly', name: 'Tilly Tractor', short: 'Tilly', emoji: '🚜', color: '#3fbf4f', horn: 'moo', say: 'Tilly Tractor! Moo!', build: buildTilly, speed: 0.95, len: 3.8, bouncy: 1.6 },
   { id: 'diggy', name: 'Diggy Digger', short: 'Diggy', emoji: '🏗️', color: '#ffc21a', horn: 'dig', say: 'Diggy Digger! Dig dig dig!', build: buildDiggy, speed: 0.95, len: 5.0, bouncy: 0.7 },
   { id: 'chompy', name: 'Chompy', short: 'Chompy', emoji: '🦖', color: '#4fd65a', horn: 'roar', say: 'Chompy the dino! Roooar!', build: buildChompy, speed: 0.98, len: 5.2, bouncy: 1.3 },
-  { id: 'blastoff', name: 'Blastoff', short: 'Blastoff', emoji: '🚀', color: '#ff3b4e', horn: 'blast', say: 'Blastoff! Three, two, one, zoom!', build: buildBlastoff, speed: 1.0, len: 5.0, bouncy: 0.9 },
+  { id: 'blastoff', name: 'Blastoff', short: 'Blastoff', emoji: '🚀', color: '#ff3b4e', paint: '#f4f6ff', horn: 'blast', say: 'Blastoff! Three, two, one, zoom!', build: buildBlastoff, speed: 1.0, len: 5.0, bouncy: 0.9 },
   { id: 'bus', name: 'Busy Bus', short: 'Busy Bus', emoji: '🚌', color: '#ffad0a', horn: 'bus', say: 'Busy Bus! The wheels go round and round!', build: buildBusyBus, speed: 0.95, len: 6.4, bouncy: 1, camDist: 11.5 },
 ];
 

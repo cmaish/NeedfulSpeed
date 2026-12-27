@@ -172,7 +172,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   const group = new THREE.Group();
   scene.add(group);
   const add = (o) => { group.add(o); return o; };
-  const track = new Track(theme.track);
+  const track = new Track(opts.mirror ? theme.track.map(([x, y, z]) => [x, y, -z]) : theme.track);
   track.ramps = theme.ramps.map((s) => ({ s, len: 9, h: 1.7 }));
   track.boosts = theme.boosts.map((s) => ({ s, len: 7, halfW: HALF_W - 0.3, lat: 0 }));
   track.tunnels = theme.tunnel ? [{ s0: theme.tunnel[0], s1: theme.tunnel[1] }] : [];

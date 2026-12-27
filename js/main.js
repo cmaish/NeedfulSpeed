@@ -1,7 +1,7 @@
 // Needful Speed — game flow, driving, AI, power-ups, cameras, UI.
 import * as THREE from 'three';
 import { buildWorld, HALF_W } from './world.js';
-import { TIERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
+import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
 import { THEMES } from './themes.js';
 import { Stars, Gifts, Blocks, Balls, BalloonGates, CarWash, propSlots } from './props.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
@@ -9,6 +9,8 @@ import { makeFx, RainbowTrail, Skids } from './particles.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { beamTexture } from './ambient.js';
+import { O, onOption, setOption, renderOptions, syncOptions } from './options.js';
+import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } from './garage.js';
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 
@@ -20,6 +22,12 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const BASE_SPEED = 30, BOOST_SPEED = 47, ACCEL = 15, GRAV = 32, TURN = 2.1, LAT_ACC = 46;
 const WALL = HALF_W - 1.15;
 const BOOST_COOLDOWN = 6;
+// steering help: how strongly the car lines itself up with the road
+const HELP = {
+  lots: { centre: 1, turn: 2.4, idle: 3.2, max: 0.8 },
+  some: { centre: 0.4, turn: 1.1, idle: 1.4, max: 1.0 },
+  off: { centre: 0, turn: 0, idle: 0, max: 1.25 },
+};
 const REACH = 1.6; // how far a car "touches" things around it
 
 const POWERS = {
@@ -34,18 +42,29 @@ let renderer, post, scene, camera, world, track, props, fx, trail, skids, blobTe
 const sound = new Sound();
 const mobile = isTouch() && Math.min(screen.width, screen.height) < 900;
 // graphics quality: 'auto' picks a tier and steps down if frames get slow
-let gfxPick = params.get('q') || storage.get('gfx', 'auto');
+let gfxPick = params.get('q') || O.gfx;
 let tier = TIERS[gfxPick] || TIERS[mobile ? 'medium' : 'high'];
 let pixelRatio = Math.min(window.devicePixelRatio || 1, tier.pr);
-const opts = { time: storage.get('time', 'day'), weather: storage.get('weather', 'clear') };
-if (params.get('time')) opts.time = params.get('time');
-if (params.get('weather')) opts.weather = params.get('weather');
+for (const k of ['time', 'weather', 'camera', 'help', 'speed', 'level', 'controls']) if (params.get(k)) O[k] = params.get(k);
+for (const k of ['rivals', 'laps']) if (params.has(k)) O[k] = +params.get(k);
+if (params.has('mirror')) O.mirror = true;
+const SPEEDS = { gentle: 0.7, zippy: 1, turbo: 1.24 };
+let SPD = SPEEDS[O.speed] || 1;
+// how each car has been decorated in the garage
+const looks = storage.get('looks', {});
+let trailId = storage.get('trail', 'rainbow');
+const trailDef = () => TRAILS.find((t) => t.id === trailId) || TRAILS[0];
+function dress(def) {
+  const l = looks[def.id] || {};
+  applyPaint(getModel(def), l.c || '', l.f || 'shiny');
+  setHat(getModel(def), l.h || '');
+}
 const models = new Map();
 const getModel = (def) => { if (!models.has(def.id)) models.set(def.id, buildVehicle(def)); return models.get(def.id); };
 
 const state = { mode: 'loading', countT: 0, finishT: 0, raceT: 0 };
 let racers = [], player = null, finishCount = 0, starCount = 0, boostCD = 0, power = null, tunnelSaid = false;
-let laps = storage.get('laps', 3);
+let laps = O.laps;
 let selIdx = clamp(storage.get('car', 0), 0, VEHICLES.length - 1);
 let worldIdx = clamp(storage.get('world', 0), 0, THEMES.length - 1);
 let loadedTheme = null, headlamp = null;
@@ -86,7 +105,7 @@ function onResize() {
 }
 // pick a graphics quality ('auto' starts from a guess); scenery changes next time a world loads
 function setGraphics(name) {
-  gfxPick = name; storage.set('gfx', name);
+  gfxPick = name;
   applyTier(TIERS[name] || TIERS[mobile ? 'medium' : 'high']);
 }
 function applyTier(t) {
@@ -108,7 +127,7 @@ const baseFov = () => (innerWidth / innerHeight < 1 ? 78 : 60);
 async function loadWorld(i, withScreen = true) {
   const theme = THEMES[i];
   worldIdx = i; storage.set('world', i);
-  const key = `${theme.id}|${opts.time}|${opts.weather}|${tier.name}`;
+  const key = `${theme.id}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
   if (loadedTheme === key) return;
   if (withScreen) {
     showScreen('loading');
@@ -118,7 +137,7 @@ async function loadWorld(i, withScreen = true) {
   clearRacers();
   if (world) world.dispose();
   scene.environment?.dispose();
-  world = buildWorld(renderer, scene, theme, tier, opts);
+  world = buildWorld(renderer, scene, theme, tier, O);
   post.setLook(world.atm);
   // a real light for the player's headlamps, only where it is dark
   if (headlamp) { scene.remove(headlamp, headlamp.target); headlamp.dispose(); headlamp = null; }
@@ -219,11 +238,11 @@ class Racer {
     if (dS < -track.length / 2) this.lap++; else if (dS > track.length / 2) this.lap--;
 
     // --- speed
-    const curveLim = Math.sqrt(LAT_ACC / Math.max(track.curvAhead(this.s, 16 + this.speed * 0.6), 0.004));
+    const curveLim = Math.max(1, SPD) * Math.sqrt(LAT_ACC / Math.max(track.curvAhead(this.s, 16 + this.speed * 0.6), 0.004));
     // every vehicle is equally quick in the player's hands, so any favourite can win
-    let vmax = BASE_SPEED * (this.isPlayer ? 1.02 : this.def.speed) * (ctl.speedMul ?? 1);
-    if (this.boostT > 0) { this.boostT -= dt; vmax = Math.min(BOOST_SPEED * (this.isPlayer ? 1 : Math.min(1, ctl.speedMul ?? 1)), curveLim * 1.5); } else vmax = Math.min(vmax, curveLim);
-    if (this.giantT > 0) vmax = Math.max(vmax, BASE_SPEED * 1.08);
+    let vmax = SPD * BASE_SPEED * (this.isPlayer ? 1.02 : this.def.speed) * (ctl.speedMul ?? 1);
+    if (this.boostT > 0) { this.boostT -= dt; vmax = Math.min(SPD * BOOST_SPEED * (this.isPlayer ? 1 : Math.min(1, ctl.speedMul ?? 1)), curveLim * 1.5); } else vmax = Math.min(vmax, curveLim);
+    if (this.giantT > 0) vmax = Math.max(vmax, SPD * BASE_SPEED * 1.08);
     if (!this.airborne) {
       if (this.speed < vmax) this.speed = Math.min(vmax, this.speed + (this.boostT > 0 ? 45 : ACCEL) * dt);
       else this.speed = damp(this.speed, vmax, 1.6, dt);
@@ -233,17 +252,18 @@ class Racer {
     const la = track.angAtS(this.s + 5 + this.speed * 0.22);
     if (ctl.auto) {
       this.lanePhase += dt * 0.23;
-      const lane = clamp(this.laneBase + Math.sin(this.lanePhase) * 2.6, -5.2, 5.2);
+      const lane = ctl.lane ?? clamp(this.laneBase + Math.sin(this.lanePhase) * 2.6, -5.2, 5.2);
       const tp = track.pointAt(this.s + 9 + this.speed * 0.3, lane, tmpP);
       this.heading = dampAngle(this.heading, Math.atan2(tp.x - this.x, tp.z - this.z), 5, dt);
     } else {
       this.steer = damp(this.steer, ctl.steer, 9, dt);
       this.heading -= this.steer * TURN * Math.min(1, this.speed / 8) * dt;
       const steering = Math.abs(ctl.steer) > 0.05;
-      const desired = steering ? la : la + clamp(this.lat * 0.045, -0.35, 0.35);
-      this.heading = dampAngle(this.heading, desired, steering ? 2.4 : 3.2, dt);
+      const h = HELP[O.help] || HELP.lots;
+      const desired = steering ? la : la + clamp(this.lat * 0.045 * h.centre, -0.35, 0.35);
+      if (h.idle) this.heading = dampAngle(this.heading, desired, steering ? h.turn : h.idle, dt);
       const off = wrapAngle(this.heading - la);
-      if (Math.abs(off) > 0.8) this.heading = la + Math.sign(off) * 0.8;
+      if (Math.abs(off) > h.max) this.heading = la + Math.sign(off) * h.max;
     }
     const yaw = wrapAngle(this.heading - this.lastHeading) / Math.max(dt, 1e-3);
     this.lastHeading = this.heading;
@@ -446,7 +466,7 @@ class Racer {
     if (boosting) {
       for (const f of m.flames) {
         tmpV.copy(f.position); tmpV.z -= 0.6; m.body.localToWorld(tmpV);
-        fx.burst(tmpV.x, tmpV.y, tmpV.z, 2, 3, ['#ffd23f', '#ff7a1c', '#ffffff'], 0.16, 0.4);
+        fx.burst(tmpV.x, tmpV.y, tmpV.z, this.isPlayer ? 3 : 2, 3, this.isPlayer ? trailDef().spark : ['#ffd23f', '#ff7a1c', '#ffffff'], this.isPlayer ? 0.22 : 0.16, this.isPlayer ? 0.7 : 0.4);
       }
     }
   }
@@ -464,24 +484,24 @@ function clearRacers() {
 function setupRace(playerDef) {
   clearRacers();
   const L = track.length;
-  const others = shuffle(VEHICLES.filter((v) => v !== playerDef)).slice(0, playerDef ? 5 : 6);
+  const others = shuffle(VEHICLES.filter((v) => v !== playerDef)).slice(0, playerDef ? O.rivals : 6);
   others.sort((a, b) => (a.id === 'chugga') - (b.id === 'chugga'));
-  const front = [[L - 6, -3.4], [L - 6, 3.4], [L - 14, -3.4], [L - 14, 3.4]];
-  const back = [[L - 23, 3.4], [L - 23, -3.4]];
+  const grid = [[L - 6, -3.4], [L - 6, 3.4], [L - 14, -3.4], [L - 14, 3.4], [L - 23, -3.4], [L - 23, 3.4], [L - 32, -3.4], [L - 32, 3.4]];
   if (playerDef) {
     player = new Racer(playerDef, true);
-    player.place(...back[0]);
+    // always a car or two to chase, never last on a big grid
+    player.place(...grid.splice(Math.min(5, others.length), 1)[0]);
     racers.push(player);
   }
-  const slots = playerDef ? [...front, back[1]] : [...front, ...back];
-  const lanes = shuffle([-4.6, -2.2, 0, 2.2, 4.6, 1]);
+  const lanes = shuffle([-4.6, -2.2, 0, 2.2, 4.6, 1, -1]);
   others.forEach((def, i) => {
     const r = new Racer(def, false);
-    r.place(...slots[i]);
+    r.place(...grid[i]);
     r.laneBase = lanes[i % lanes.length];
-    r.skill = rnd(0.88, 0.97);
+    r.skill = rnd(...(LEVELS[O.level] || LEVELS.easy).skill);
     racers.push(r);
   });
+  $('pos').hidden = others.length === 0;
   finishCount = 0; starCount = 0; boostCD = 0; power = null; tunnelSaid = false;
   props.stars.reset(); props.gifts.reset(); props.blocks.reset(); props.balls.reset(); props.gates.reset(); props.wash.reset();
   fx.clear(); skids.clear();
@@ -491,33 +511,59 @@ function setupRace(playerDef) {
 }
 
 // ---------------------------------------------------------------- race loop
+// how kindly the other racers treat you: easing off when ahead, and at the finish
+const LEVELS = {
+  easy: { skill: [0.88, 0.97], ahead: [60, 0.34], last: 0.35, home: 0.62, behind: 0.1 },
+  medium: { skill: [0.99, 1.06], ahead: [130, 0.12], last: 0, home: 1, behind: 0.1 },
+  hard: { skill: [1.06, 1.13], ahead: [400, 0.05], last: 0, home: 1, behind: 0.12, boost: 0.07 },
+};
 function readSteer() {
   let s = 0;
   if (input.btnL || input.keyL) s -= 1;
   if (input.btnR || input.keyR) s += 1;
   for (const v of input.touch.values()) s += v;
-  return clamp(s, -1, 1);
+  if (O.controls === 'tilt') s += input.tilt;
+  return clamp(s + input.pad, -1, 1);
 }
 
 function updateRacers(dt) {
   const finalLap = laps > 0 && player && player.lap >= laps;
+  const lv = LEVELS[O.level] || LEVELS.easy;
   for (const r of racers) {
     let ctl;
     if (state.mode === 'countdown') ctl = { frozen: true };
-    else if (r.isPlayer && !r.finished) ctl = { steer: readSteer(), auto: false };
+    else if (r.isPlayer && !r.finished) {
+      if (O.help === 'auto') {
+        // the car drives itself; left and right just choose where on the road
+        r.wish = clamp((r.wish || 0) + readSteer() * dt * 11, -6.2, 6.2);
+        ctl = { auto: true, lane: r.wish };
+      } else ctl = { steer: readSteer(), auto: false };
+    }
     else {
       let mul = r.skill;
       if (player && !r.isPlayer) {
         if (!player.finished) {
           const gap = r.progress - player.progress;
-          if (gap > 0) mul *= 1 - clamp(gap / 60, 0, 0.34) - (finalLap ? clamp(gap / 25, 0, 0.35) : 0);
-          else mul *= 1 + clamp(-gap / 100, 0, 0.1);
+          if (gap > 0) mul *= 1 - clamp(gap / lv.ahead[0], 0, lv.ahead[1]) - (finalLap && lv.last ? clamp(gap / 25, 0, lv.last) : 0);
+          else mul *= 1 + clamp(-gap / 100, 0, lv.behind);
           // home stretch: little drivers get to zoom past for an exciting finish
-          if (finalLap && player.s > track.length * 0.45 && gap > -16) mul *= 0.62;
+          if (finalLap && player.s > track.length * 0.45 && gap > -16) mul *= lv.home;
         }
       } else if (!player) mul *= 1 + Math.sin(T * 0.3 + r.lanePhase) * 0.05;
+      if (lv.boost && !r.isPlayer && player && !r.finished && r.boostT <= 0 && Math.random() < dt * lv.boost) r.boostT = 1.6;
       if (r.finished) mul = Math.min(mul, 0.6);
       ctl = { auto: true, speedMul: mul };
+      // don't sit between the player and the camera: hang back or pull out to one side
+      if (player && !r.isPlayer) {
+        const gap = r.progress - player.progress;
+        if (gap < -2 && gap > -20) {
+          const side = Math.abs(r.lat - player.lat) > 0.4 ? Math.sign(r.lat - player.lat) : -Math.sign(player.lat) || 1;
+          const want = clamp(player.lat + side * 4.6, -5.8, 5.8);
+          r.dodge = damp(r.dodge ?? r.lat, Math.abs(want - player.lat) < 3.4 ? clamp(player.lat - side * 4.6, -5.8, 5.8) : want, 1.6, dt);
+          ctl.lane = r.dodge;
+          if (Math.abs(r.lat - player.lat) < 2.6 && gap > -13) ctl.speedMul *= 0.93;
+        } else r.dodge = undefined;
+      }
     }
     r.update(dt, ctl);
   }
@@ -731,7 +777,7 @@ const ord = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
 // ---------------------------------------------------------------- cameras
 const cam = { heading: 0, shake: 0, dir: { t: 0, shot: 0, target: null, h: 0 }, orbit: 0, look: new THREE.Vector3(), lift: 0 };
-function camShake(v) { cam.shake = Math.max(cam.shake, v); }
+function camShake(v) { if (!O.calm) cam.shake = Math.max(cam.shake, v); }
 
 function setCam(px, py, pz, lx, ly, lz, dt, k = 0) {
   py = Math.max(py, world.heightAt(px, pz) + 1.2);
@@ -747,9 +793,29 @@ function setCam(px, py, pz, lx, ly, lz, dt, k = 0) {
   camera.lookAt(cam.look);
 }
 
+// the player's chosen view while racing
+function raceCam(dt, r) {
+  const view = O.camera, fx_ = Math.sin(r.heading), fz_ = Math.cos(r.heading);
+  if (view === 'chase' || view === 'far' || r.flying) { chaseCam(dt, r); return; }
+  cam.heading = dampAngle(cam.heading, r.heading, view === 'sky' ? 2.5 : 10, dt);
+  const cx = Math.sin(cam.heading), cz = Math.cos(cam.heading);
+  cam.y = damp(cam.y ?? r.y, r.y, 10, dt);
+  if (view === 'sky' && !track.inTunnel(r.s, 8)) {
+    const up = 27 * (0.7 + 0.3 * r.scale);
+    setCam(r.x - cx * 13, cam.y + up, r.z - cz * 13, r.x + cx * 9, cam.y, r.z + cz * 9, dt);
+    camera.fov = damp(camera.fov, baseFov() - 8, 3, dt);
+  } else {
+    const nose = r.def.len * 0.44 * r.scale, y = cam.y + 1.75 * r.scale + r.model.body.position.y;
+    setCam(r.x + fx_ * nose, y, r.z + fz_ * nose, r.x + cx * (nose + 14), y - 1.6 - r.pitch * 9, r.z + cz * (nose + 14), dt);
+    camera.fov = damp(camera.fov, baseFov() + 8 + (r.boostT > 0 && !O.calm ? 9 : 0), 3, dt);
+  }
+  camera.updateProjectionMatrix();
+}
+
 function chaseCam(dt, r, k = 0) {
-  let dist = (r.def.camDist || 9.8) * (innerWidth / innerHeight < 1 ? 1.25 : 1) * (0.55 + 0.45 * r.scale);
-  let h = (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.6 + 0.4 * r.scale);
+  const far = O.camera === 'far' && r.isPlayer ? 1.45 : 1;
+  let dist = far * (r.def.camDist || 9.8) * (innerWidth / innerHeight < 1 ? 1.25 : 1) * (0.55 + 0.45 * r.scale);
+  let h = (far > 1 ? 1.3 : 1) * (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.6 + 0.4 * r.scale);
   cam.heading = dampAngle(cam.heading, r.heading, 4.5, dt);
   const fx_ = Math.sin(cam.heading), fz_ = Math.cos(cam.heading);
   let block = 0;
@@ -774,7 +840,7 @@ function chaseCam(dt, r, k = 0) {
   const baseY = r.airborne ? lerp(r.groundY, r.y, 0.55) : r.flying ? lerp(r.groundY, r.y, 0.8) : r.y;
   cam.y = damp(cam.y ?? baseY, baseY, r.airborne ? 5 : 8, dt);
   setCam(r.x - fx_ * dist, cam.y + h, r.z - fz_ * dist, r.x + fx_ * 5, cam.y + 0.5 + (r.scale - 1) * 1.5 + cam.fly * 3, r.z + fz_ * 5, dt, k);
-  const targetFov = baseFov() + Math.min(r.speed, 50) * 0.22 + (r.boostT > 0 ? 9 : 0);
+  const targetFov = baseFov() + Math.min(r.speed, 50) * 0.22 + (r.boostT > 0 && !O.calm ? 9 : 0);
   camera.fov = damp(camera.fov, targetFov, 3, dt);
   camera.updateProjectionMatrix();
 }
@@ -823,7 +889,9 @@ function buildShowroom() {
   const s = new THREE.Scene();
   const atm = show.atm = atmosphere(THEMES[0]);
   atm.grade = { ...atm.grade, vig: 0.42 };
-  s.add(makeSkyDome(300, atm));
+  const stage = new THREE.Group(); s.add(stage); // outdoors, for the podium
+  const room = buildWorkshop(); s.add(room); // the garage
+  stage.add(makeSkyDome(300, atm));
   s.environment = makeEnvironment(renderer, atm, '#d9b98a');
   s.environmentIntensity = 0.85;
   s.add(new THREE.HemisphereLight('#ffffff', '#ffcf9a', 0.45));
@@ -846,7 +914,7 @@ function buildShowroom() {
   });
   const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  s.add(floor);
+  stage.add(floor);
   const table = new THREE.Group();
   const tm = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.5, 0.45, 64), [
     new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 }),
@@ -874,7 +942,7 @@ function buildShowroom() {
     balls.push({ x: Math.cos(a) * rnd(11, 16), y: rnd(2, 7), z: Math.sin(a) * rnd(9, 14) - 2, ph: rnd(0, 6) });
     bal.setColorAt(i, new THREE.Color(bcols[i % bcols.length]));
   }
-  s.add(bal);
+  stage.add(bal);
   // podium for the winners
   const podium = new THREE.Group();
   const steps = [[0, 2.4, '#ffd23f', '1'], [-5.2, 1.6, '#d9e2ec', '2'], [5.2, 1.0, '#ff9a5a', '3']];
@@ -887,10 +955,10 @@ function buildShowroom() {
     lab.position.set(x, h / 2, 2.51);
     podium.add(lab);
   }
-  podium.visible = false;
+  podium.visible = stage.visible = false;
   s.add(podium);
   const cam_ = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 800);
-  Object.assign(show, { scene: s, cam: cam_, slot, table, bulbs, balloons: bal, balls, podium, fx: makeFx(s) });
+  Object.assign(show, { scene: s, cam: cam_, slot, table, bulbs, balloons: bal, balls, podium, stage, room, fx: makeFx(s) });
 }
 
 function placeShowModel(def, animate = true) {
@@ -907,8 +975,8 @@ function placeShowModel(def, animate = true) {
 function showroomCam() {
   const portrait = innerWidth / innerHeight < 1;
   const d = portrait ? 17 : 12.5;
-  show.cam.position.set(0, portrait ? 5.5 : 3.6, d);
-  show.cam.lookAt(0, portrait ? 0.2 : 0.9, 0);
+  show.cam.position.set(0, portrait ? 4.6 : 3.3, d);
+  show.cam.lookAt(0, portrait ? 1.0 : 1.75, 0);
   show.cam.fov = portrait ? 44 : 36;
   show.cam.aspect = innerWidth / innerHeight;
   show.cam.updateProjectionMatrix();
@@ -942,6 +1010,7 @@ function updateShowDeco(dt) {
     o.scale.set(0.9, 1.1, 0.9); o.updateMatrix(); show.balloons.setMatrixAt(i, o.matrix);
   });
   show.balloons.instanceMatrix.needsUpdate = true;
+  if (show.room.visible) show.room.userData.anim(T);
   show.fx.update(dt);
 }
 
@@ -953,7 +1022,7 @@ function showPodium() {
   show.winners = [];
   if (show.model) show.slot.remove(show.model.root);
   show.model = null;
-  show.table.visible = false; show.podium.visible = true;
+  show.table.visible = show.room.visible = false; show.podium.visible = show.stage.visible = true;
   const spots = [[0, 2.4], [-5.2, 1.6], [5.2, 1.0]];
   top.forEach((r, i) => {
     const m = r.model;
@@ -1002,6 +1071,75 @@ function updatePodium(dt) {
   updateShowDeco(dt);
 }
 
+function snapCar(def, c2, g) {
+  placeShowModel(def, false);
+  show.slot.scale.setScalar(1); show.slot.position.y = 0.45;
+  show.table.rotation.y = -0.65;
+  show.model.update(0.016, 1, { speed: 0, steer: 0, look: 0 });
+  const tall = (def.id === 'stompy' || def.id === 'sprinkles' ? 0.5 : 0) + ((looks[def.id] || {}).h ? 0.5 : 0);
+  show.cam.position.set(0, 3.2 + tall, 9.8 + tall * 1.5);
+  show.cam.fov = 34; show.cam.updateProjectionMatrix();
+  show.cam.lookAt(0, 1.25 + tall, 0);
+  renderer.render(show.scene, show.cam);
+  g.drawImage(renderer.domElement, 0, 0, c2.width, c2.height);
+  return c2.toDataURL('image/jpeg', 0.86);
+}
+// a fresh photo of one car after it has been decorated
+function resnap(i) {
+  const c2 = document.createElement('canvas'); c2.width = 320; c2.height = 240;
+  renderer.setPixelRatio(1); renderer.setSize(320, 240, false);
+  const rot = show.table.rotation.y, asp = show.cam.aspect;
+  show.cam.aspect = 4 / 3;
+  const src = snapCar(VEHICLES[i], c2, c2.getContext('2d'));
+  const img = $('thumbs').children[i]?.querySelector('img'); if (img) img.src = src;
+  show.table.rotation.y = rot; show.cam.aspect = asp;
+  onResize(); showroomCam();
+}
+
+// ---------------------------------------------------------------- garage tabs
+const TABS = [['cars', '🚗', 'Cars'], ['paint', '🎨', 'Paint'], ['finish', '✨', 'Finish'], ['hat', '🎩', 'Hats'], ['trail', '🌈', 'Boost trails']];
+let tab = 'cars', dirtyCar = -1;
+function buildTabs() {
+  $('tabs').innerHTML = '';
+  for (const [id, em, name] of TABS) {
+    const b = document.createElement('button');
+    b.textContent = em; b.title = name; b.setAttribute('aria-label', name); b.setAttribute('role', 'tab'); b.dataset.tab = id;
+    b.addEventListener('click', () => { sound.init(); sound.pop(); setTab(id); sound.say(name); });
+    $('tabs').appendChild(b);
+  }
+}
+function flushThumb() { if (dirtyCar >= 0) { const i = dirtyCar; dirtyCar = -1; resnap(i); if (state.mode === 'select') placeShowModel(VEHICLES[selIdx], false); } }
+function setTab(id) {
+  tab = id;
+  if (id === 'cars') flushThumb();
+  [...$('tabs').children].forEach((b) => { b.classList.toggle('sel', b.dataset.tab === id); b.setAttribute('aria-selected', b.dataset.tab === id); });
+  $('thumbs').hidden = id !== 'cars'; $('strip').hidden = id === 'cars';
+  if (id !== 'cars') buildStrip();
+}
+function buildStrip() {
+  const box = $('strip'), def = VEHICLES[selIdx], l = looks[def.id] || {};
+  box.innerHTML = '';
+  const add = (label, on, fn, bg) => {
+    const b = document.createElement('button');
+    b.textContent = label.emoji || ''; b.title = label.name; b.setAttribute('aria-label', label.name);
+    if (bg) b.style.setProperty('--c', bg);
+    b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on);
+    b.addEventListener('click', () => { sound.init(); fn(); [...box.children].forEach((x) => { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', x === b); }); });
+    box.appendChild(b);
+  };
+  const change = (k, v, say) => {
+    looks[def.id] = { ...(looks[def.id] || {}), [k]: v }; storage.set('looks', looks);
+    dress(def); dirtyCar = selIdx;
+    show.hopV = 6; show.model?.kick(3); show.honk = 1; sound.pop(); sound.powerUp();
+    show.fx.burst(0, 2.6, 1, 26, 7, k === 'c' && v ? [v, '#ffffff'] : undefined, 0.24, 0.8);
+    if (say) sound.say(say);
+  };
+  if (tab === 'paint') for (const c of PAINTS) add({ name: c ? 'Paint colour' : 'Own colour', emoji: c ? '' : '↩️' }, (l.c || '') === c, () => change('c', c), c || def.color);
+  if (tab === 'finish') for (const f of FINISHES) add(f, (l.f || 'shiny') === f.id, () => change('f', f.id, f.name + '!'));
+  if (tab === 'hat') for (const h of HATS) add(h, (l.h || '') === h.id, () => change('h', h.id, h.id ? h.name + '!' : 'No hat!'));
+  if (tab === 'trail') for (const t of TRAILS) add(t, trailId === t.id, () => { trailId = t.id; storage.set('trail', t.id); trail.setColors(t.cols); sound.boost(); sound.say(t.name + '!'); show.fx.burst(0, 2.2, 1.5, 60, 9, t.spark.concat(t.cols.slice(1, 5)), 0.3, 1.1); });
+}
+
 function makeThumbs() {
   const W = 320, H = 240;
   renderer.setPixelRatio(1);
@@ -1012,19 +1150,9 @@ function makeThumbs() {
   const box = $('thumbs');
   box.innerHTML = '';
   VEHICLES.forEach((def, i) => {
-    placeShowModel(def, false);
-    show.slot.scale.setScalar(1);
-    show.table.rotation.y = -0.65;
-    show.model.update(0.016, 1, { speed: 0, steer: 0, look: 0 });
-    const tall = def.id === 'stompy' || def.id === 'sprinkles' ? 0.5 : 0;
-    show.cam.position.set(0, 3.2 + tall, 9.8 + tall * 1.5);
-    show.cam.fov = 34; show.cam.updateProjectionMatrix();
-    show.cam.lookAt(0, 1.25 + tall, 0);
-    renderer.render(show.scene, show.cam);
-    g.clearRect(0, 0, W, H);
-    g.drawImage(renderer.domElement, 0, 0, W, H);
+    dress(def);
     const b = document.createElement('button');
-    b.innerHTML = `<img alt="${def.name}" src="${c2.toDataURL('image/jpeg', 0.86)}">`;
+    b.innerHTML = `<img alt="${def.name}" src="${snapCar(def, c2, g)}">`;
     b.addEventListener('click', () => { sound.init(); selectCar(i); });
     box.appendChild(b);
   });
@@ -1039,6 +1167,7 @@ function selectCar(i, speak = true) {
   const nm = $('carName');
   nm.textContent = def.name;
   nm.style.setProperty('--c', def.color);
+  if (tab !== 'cars') buildStrip();
   nm.classList.remove('pop'); void nm.offsetWidth; nm.classList.add('pop');
   [...$('thumbs').children].forEach((b, k) => b.classList.toggle('sel', k === selIdx));
   $('thumbs').children[selIdx]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -1081,6 +1210,19 @@ function buildWorldCards() {
     b.addEventListener('click', () => pickWorld(i));
     box.appendChild(b);
   });
+  const chips = (el, table, k, say) => {
+    for (const [id, v] of Object.entries(table)) {
+      const b = document.createElement('button');
+      b.textContent = v.emoji; b.title = v.name; b.setAttribute('aria-label', v.name); b.dataset.v = id;
+      b.addEventListener('click', () => { sound.init(); sound.pop(); setOption(k, id); syncSky(); sound.say(say[id] || v.name); });
+      el.appendChild(b);
+    }
+  };
+  chips($('timeChips'), TIMES, 'time', { day: 'Daytime!', sunset: 'Sunset!', night: 'Night time!' });
+  chips($('weatherChips'), WEATHERS, 'weather', { clear: 'Sunny!', rain: 'Rain! Splish splash!', snow: 'Snow!' });
+}
+function syncSky() {
+  for (const [el, k] of [['timeChips', 'time'], ['weatherChips', 'weather']]) for (const b of $(el).children) { b.classList.toggle('sel', b.dataset.v === O[k]); b.setAttribute('aria-pressed', b.dataset.v === O[k]); }
 }
 
 function buildProgressDots() {
@@ -1127,7 +1269,7 @@ function goTitle() {
 function resetShowroom() {
   for (const w of show.winners) show.scene.remove(w.m.root);
   show.winners = [];
-  show.table.visible = true; show.podium.visible = false;
+  show.table.visible = show.room.visible = true; show.podium.visible = show.stage.visible = false;
   show.fx.clear();
 }
 
@@ -1142,12 +1284,14 @@ function goSelect() {
   selectCar(selIdx, false);
   sound.engine(0, false, false);
   showScreen('select');
-  updateLapButtons();
+  setTab('cars');
 }
 
 function goWorlds() {
   state.mode = 'worlds';
   [...$('worldCards').children].forEach((b, k) => b.classList.toggle('sel', k === worldIdx));
+  flushThumb();
+  syncSky();
   showScreen('worlds');
   sound.say('Where shall we race?');
 }
@@ -1161,7 +1305,9 @@ async function pickWorld(i) {
 
 function startRace() {
   const def = VEHICLES[selIdx];
+  closeOverlays();
   resetShowroom();
+  trail.setColors(trailDef().cols);
   setupRace(def);
   sound.setEngineKind(def.horn);
   $('honk').textContent = def.emoji;
@@ -1195,7 +1341,7 @@ function updateCountdown(dt) {
 }
 
 // ---------------------------------------------------------------- input
-const input = { btnL: false, btnR: false, keyL: false, keyR: false, touch: new Map() };
+const input = { btnL: false, btnR: false, keyL: false, keyR: false, touch: new Map(), tilt: 0, pad: 0 };
 function holdButton(el, on, off) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('down'); on(); });
   const end = () => { el.classList.remove('down'); off && off(); };
@@ -1266,6 +1412,9 @@ function bindInput() {
       else if (state.mode === 'select') $('goBtn').click();
       else if (state.mode === 'worlds') pickWorld(worldIdx);
     }
+    if (k === 'escape' && !$('options').hidden) { closeOptions(); return; }
+    if (k === 'escape' && state.mode === 'race') { setPitStop(!pitStop); return; }
+    if (k === 'c' && state.mode === 'race') $('camBtn').click();
     if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds'].includes(state.mode)) goSelect();
   });
   addEventListener('keyup', (e) => {
@@ -1287,13 +1436,17 @@ function bindInput() {
   $('nextBtn').addEventListener('click', () => { sound.init(); selectCar(selIdx + 1); });
   $('goBtn').addEventListener('click', () => { sound.init(); sound.pop(); goWorlds(); });
   $('worldsBack').addEventListener('click', () => { sound.pop(); goSelect(); });
-  $('againBtn').addEventListener('click', () => { sound.pop(); startRace(); });
+  $('againBtn').addEventListener('click', async () => { sound.pop(); await loadWorld(worldIdx); startRace(); });
   $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
   $('worldsBtn').addEventListener('click', () => { sound.pop(); goSelect(); goWorlds(); });
-  for (const id of ['musicBtn', 'musicBtn2', 'muteBtnHud']) $(id).addEventListener('click', () => { sound.init(); sound.setMusic(!sound.musicOn); syncToggles(); });
-  $('voiceBtn').addEventListener('click', () => { sound.setVoice(!sound.voiceOn); syncToggles(); if (sound.voiceOn) sound.say('Hello!'); });
-  $('fxBtn').addEventListener('click', () => { const lo = gfxPick === 'low'; setGraphics(lo ? 'auto' : 'low'); syncToggles(); sound.pop(); });
-  document.querySelectorAll('.laps button').forEach((b) => b.addEventListener('click', () => { laps = +b.dataset.l; storage.set('laps', laps); updateLapButtons(); sound.pop(); }));
+  document.querySelectorAll('.musicBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); setOption('music', O.music ? 0 : storage.get('lastMusic', 3)); sound.pop(); }));
+  document.querySelectorAll('.optBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); sound.pop(); openOptions(); }));
+  $('optClose').addEventListener('click', () => { sound.pop(); closeOptions(); });
+  $('options').addEventListener('click', (e) => { if (e.target === $('options')) closeOptions(); });
+  $('camBtn').addEventListener('click', () => { const v = ['chase', 'far', 'bonnet', 'sky']; setOption('camera', v[(v.indexOf(O.camera) + 1) % v.length]); sound.pop(); });
+  $('resumeBtn').addEventListener('click', () => { sound.pop(); setPitStop(false); });
+  $('restartBtn').addEventListener('click', async () => { sound.pop(); closeOverlays(); await loadWorld(worldIdx); startRace(); });
+  $('quitBtn').addEventListener('click', () => { sound.pop(); closeOverlays(); goSelect(); });
 
   // hold the home button for a second to leave the race (toddler-proof)
   const home = $('home'), ring = home.querySelector('circle');
@@ -1301,7 +1454,7 @@ function bindInput() {
   const tick = () => {
     const p = clamp((performance.now() - holdStart) / 1000, 0, 1);
     ring.style.strokeDashoffset = String(100 - p * 100);
-    if (p >= 1) { cancel(); goSelect(); return; }
+    if (p >= 1) { cancel(); setPitStop(true); return; }
     holdRaf = requestAnimationFrame(tick);
   };
   const cancel = () => { cancelAnimationFrame(holdRaf); ring.style.strokeDashoffset = '100'; };
@@ -1322,11 +1475,74 @@ function bindInput() {
 }
 
 function syncToggles() {
-  for (const id of ['musicBtn', 'musicBtn2', 'muteBtnHud']) $(id).style.opacity = sound.musicOn ? '1' : '0.45';
-  $('voiceBtn').style.opacity = sound.voiceOn ? '1' : '0.45';
-  $('fxBtn').style.opacity = gfxPick !== 'low' ? '1' : '0.45';
+  document.querySelectorAll('.musicBtn').forEach((b) => { b.style.opacity = O.music ? '1' : '0.45'; });
+  document.body.classList.toggle('sides', O.controls !== 'buttons');
 }
-function updateLapButtons() { document.querySelectorAll('.laps button').forEach((b) => b.classList.toggle('sel', +b.dataset.l === laps)); }
+
+// ---------------------------------------------------------------- options and the pit stop menu
+let pitStop = false;
+function setPitStop(on) {
+  pitStop = on; $('pause').hidden = !on;
+  sound.engine(0, false, false);
+  if (on) { input.touch.clear(); input.btnL = input.btnR = false; sound.say('Pit stop!'); }
+}
+function closeOverlays() { pitStop = false; $('pause').hidden = true; $('options').hidden = true; }
+function openOptions() { syncOptions($('optBody')); $('options').hidden = false; $('optBody').scrollTop = 0; }
+function closeOptions() { $('options').hidden = true; }
+const VOL = [0, 0.3, 0.6, 1];
+function applyOption(k, v) {
+  if (k === 'laps') laps = v;
+  if (k === 'speed') SPD = SPEEDS[v] || 1;
+  if (k === 'gfx') setGraphics(v);
+  if (k === 'music') { if (v) storage.set('lastMusic', v); sound.setVolume('music', VOL[v]); }
+  if (k === 'sfx') sound.setVolume('sfx', VOL[v]);
+  if (k === 'voice') sound.setVoice(v);
+  if (k === 'camera' && state.mode === 'race') toast({ chase: 'BEHIND', far: 'FAR AWAY', bonnet: 'DRIVER', sky: 'SKY HIGH' }[v]);
+  if (k === 'controls') askTilt();
+  syncToggles();
+}
+onOption(applyOption);
+for (const k of ['music', 'sfx']) sound.setVolume(k, VOL[O[k]] ?? 1);
+sound.setVoice(O.voice);
+
+// tilt steering: how far the device is turned like a steering wheel
+let tiltOn = false;
+async function askTilt() {
+  if (O.controls !== 'tilt') { input.tilt = 0; return; }
+  if (tiltOn) return;
+  try { if (window.DeviceOrientationEvent?.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== 'granted') { setOption('controls', 'buttons'); return; } } catch { return; }
+  tiltOn = true;
+  addEventListener('deviceorientation', (e) => {
+    if (e.beta == null) return;
+    const b = (e.beta * Math.PI) / 180, g = (e.gamma * Math.PI) / 180, a = screen.orientation?.angle ?? window.orientation ?? 0;
+    const x = Math.cos(b) * Math.sin(g), y = Math.sin(b);
+    const v = a === 90 ? y : a === 270 || a === -90 ? -y : a === 180 ? -x : x;
+    input.tilt = Math.abs(v) < 0.05 ? 0 : clamp((v - Math.sign(v) * 0.05) / 0.32, -1, 1);
+  });
+}
+
+// game controllers: stick or d-pad to steer, any face button to go, honk or boost
+const padWas = {};
+function pollPad() {
+  input.pad = 0;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) {
+    if (!p) continue;
+    const ax = p.axes[0] || 0, b = (i) => !!p.buttons[i]?.pressed;
+    const st = clamp((Math.abs(ax) > 0.16 ? ax * 1.1 : 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1);
+    input.pad = clamp(input.pad + st, -1, 1);
+    const now = { a: b(0) || b(7), x: b(1) || b(2) || b(3) || b(6), s: b(9), l: st < -0.6, r: st > 0.6 }, was = padWas[p.index] || {};
+    const hit = (k) => now[k] && !was[k];
+    padWas[p.index] = now;
+    if (state.mode === 'race' || state.mode === 'countdown') {
+      if (hit('s')) setPitStop(!pitStop);
+      else if (pitStop) { if (hit('a')) setPitStop(false); } else { if (hit('a')) playerBoost(); if (hit('x')) playerHonk(); }
+    } else if (state.mode === 'title') { if (hit('a') || hit('s')) $('playBtn').click(); }
+    else if (state.mode === 'select') { if (hit('l')) selectCar(selIdx - 1); if (hit('r')) selectCar(selIdx + 1); if (hit('a') || hit('s')) goWorlds(); }
+    else if (state.mode === 'worlds') { if (hit('l') || hit('r')) { worldIdx = (worldIdx + (now.r ? 1 : THEMES.length - 1)) % THEMES.length; goWorlds(); } if (hit('a')) pickWorld(worldIdx); if (hit('x')) goSelect(); }
+    else if (state.mode === 'podium') { if (hit('a')) $('againBtn').click(); if (hit('x')) $('carsBtn').click(); }
+  }
+}
 
 async function goFullscreen() {
   const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
@@ -1357,7 +1573,8 @@ function frame(now) {
     }
     ftAcc = ftN = ftT = 0;
   }
-  update(dt);
+  pollPad();
+  if (!pitStop) update(dt);
   render();
 }
 
@@ -1367,7 +1584,7 @@ function render() {
   const atm = indoors ? show.atm : world.atm;
   if (post.atm !== atm) { post.atm = atm; post.setLook(atm); }
   U.time.value = T;
-  post.look.speed = indoors || !player ? 0 : damp(post.look.speed, player.boostT > 0 && state.mode === 'race' ? 1 : 0, 6, 1 / 60);
+  post.look.speed = indoors || !player || O.calm ? 0 : damp(post.look.speed, player.boostT > 0 && state.mode === 'race' ? 1 : 0, 6, 1 / 60);
   if (indoors) post.render(show.scene, show.cam);
   else post.render(scene, camera);
 }
@@ -1392,7 +1609,7 @@ function update(dt) {
 
   if (state.mode === 'title') attractCam(dt);
   else if (state.mode === 'countdown') countdownCam(dt);
-  else if (state.mode === 'race') chaseCam(dt, player);
+  else if (state.mode === 'race') raceCam(dt, player);
   else if (state.mode === 'finish') {
     state.finishT += dt;
     orbitCam(dt, player);
@@ -1459,9 +1676,12 @@ async function boot() {
   await nextFrame();
   makeThumbs();
   buildWorldCards();
+  buildTabs();
+  renderOptions($('optBody'), () => sound.pop());
   setLoad(88, 'Warming up engines…');
   await nextFrame();
   bindInput();
+  askTilt();
   syncToggles();
   goTitle();
   warmup(scene, camera); warmup(show.scene, show.cam);
@@ -1470,7 +1690,6 @@ async function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
 
-  if (params.has('laps')) laps = clamp(+params.get('laps'), 0, 9);
   if (params.has('select')) goSelect();
   if (params.has('go')) startRace();
 
@@ -1489,7 +1708,7 @@ window.NS = {
   loadWorld: (id) => loadWorld(THEMES.findIndex((t) => t.id === id), false),
   goSelect, goTitle, goWorlds, honk: playerHonk, boost: playerBoost, givePower, input, showPodium,
   sim(seconds, step = 1 / 60, draw = true) { for (let t = 0; t < seconds; t += step) { T += step; update(step); } if (draw) render(); },
-  setLaps(n) { laps = n; },
+  setLaps(n) { laps = n; }, O, setOption, setTab, looks, dress,
   get world() { return world; }, get show() { return show; }, selectCar, get camera() { return camera; },
   get renderer() { return renderer; }, get scene() { return scene; }, get post() { return post; }, get props() { return props; },
   pause(v) { paused = v; }, render,

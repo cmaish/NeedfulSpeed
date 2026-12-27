@@ -1,5 +1,4 @@
 // Every sound is synthesised live with WebAudio, so the game ships with no audio files.
-import { storage } from './util.js';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -66,8 +65,8 @@ const ENGINES = {
 export class Sound {
   constructor() {
     this.ctx = null;
-    this.musicOn = storage.get('music', true);
-    this.voiceOn = storage.get('voice', true);
+    this.vol = { music: 1, sfx: 1 };
+    this.voiceOn = true;
     this.engineKind = 'vroom';
     this.tune = TUNES.meadow;
     this.voice = null;
@@ -81,8 +80,8 @@ export class Sound {
     comp.threshold.value = -14; comp.ratio.value = 4;
     comp.connect(c.destination);
     this.master = c.createGain(); this.master.gain.value = 0.9; this.master.connect(comp);
-    this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
-    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? 0.22 : 0; this.mus.connect(this.master);
+    this.sfx = c.createGain(); this.sfx.gain.value = 0.8 * this.vol.sfx; this.sfx.connect(this.master);
+    this.mus = c.createGain(); this.mus.gain.value = 0.22 * this.vol.music; this.mus.connect(this.master);
     const len = c.sampleRate;
     this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
@@ -96,11 +95,13 @@ export class Sound {
   suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
 
-  setMusic(on) {
-    this.musicOn = on; storage.set('music', on);
-    if (this.ctx) this.mus.gain.setTargetAtTime(on ? 0.22 : 0, this.ctx.currentTime, 0.1);
+  get musicOn() { return this.vol.music > 0; }
+  // volumes from 0 (off) to 1
+  setVolume(kind, v) {
+    this.vol[kind] = v;
+    if (this.ctx) (kind === 'music' ? this.mus : this.sfx).gain.setTargetAtTime((kind === 'music' ? 0.22 : 0.8) * v, this.ctx.currentTime, 0.1);
   }
-  setVoice(on) { this.voiceOn = on; storage.set('voice', on); }
+  setVoice(on) { this.voiceOn = on; }
 
   // ---------------------------------------------------------------- primitives
   tone(o) {

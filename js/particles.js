@@ -206,8 +206,9 @@ export class RainbowTrail {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     scene.add(this.mesh);
-    this.cols = ['#ff4b5c', '#ff9a3c', '#ffe14d', '#59d65a', '#3fb8ff', '#6b6bff', '#c86bff'].map((c) => new THREE.Color(c).multiplyScalar(2.2));
+    this.setColors(['#ff4b5c', '#ff9a3c', '#ffe14d', '#59d65a', '#3fb8ff', '#6b6bff', '#c86bff']);
   }
+  setColors(list) { this.cols = list.map((c) => new THREE.Color(c).multiplyScalar(2.2)); }
   update(dt, active, x, y, z, ang) {
     if (active) {
       this.pts.unshift({ x, y, z, ang, age: 0 });
