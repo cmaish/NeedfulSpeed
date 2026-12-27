@@ -1,7 +1,7 @@
 # Needful Speed 🏎️🐝🚂
 
 A happy 3D racing game for little drivers, built as an installable **Progressive Web App**.
-It runs in the browser, works offline once loaded, and is designed so a toddler can't really "do it wrong".
+One player, or two on a split screen. It runs in the browser, works offline once loaded, and is designed so a toddler can't really "do it wrong".
 
 ## The cast
 
@@ -19,19 +19,39 @@ It runs in the browser, works offline once loaded, and is designed so a toddler 
 | 🦖 | **Chompy** – dinosaur car with spikes, a wagging tail and tiny waving arms | *roooar!* |
 | 🚀 | **Blastoff** – rocket on wheels with portholes and fins | countdown and launch |
 | 🚌 | **Busy Bus** – passengers in the windows and a stop sign that swings out | *The Wheels on the Bus* |
+| 🦆 | **Quackers** – bath duck in a swim ring, with flapping wings and a beak that opens | *quack quack* |
+| 🦄 | **Twinkle** – unicorn with a glowing horn, rainbow mane and swishy tail | magic chimes |
+| 🐞 | **Dotty** – ladybird whose shell opens so she can flutter when she boosts | bicycle bell |
+| 🌭 | **Hot Diggity** – hot dog with a mustard squiggle and a little flag | *ah-ooga* |
 
-All characters, the music and every sound effect are original and generated in code, with no image or audio files.
+In the garage every vehicle can have a new paint colour, a finish (glitter, spots, stripes, rainbow, gold, chrome and more), a hat and a boost trail.
 
-## Four worlds
+All characters, scenery, music and sound effects are original and generated in code. The only pictures are screenshots of the worlds for the menu (`img/`).
+
+## Eight worlds, eight tracks
 
 | | World | Highlights |
 |---|---|---|
 | 🌻 | **Sunny Meadow** | farm with windmill, sheep and cows, duck pond, toadstools, a tunnel full of rainbow lights |
-| 🍭 | **Candy Land** | chocolate road with sprinkles, lollipop and cotton-candy trees, candy canes, cupcake houses, a giant birthday cake, donuts floating in a chocolate lake |
-| ⛄ | **Snowy Peaks** | falling snow, snowmen, igloos, chalets with twinkling lights, a giant decorated tree, penguins on a frozen lake, an ice cave |
-| 🪐 | **Starry Space** | a glowing road floating among stars, planets and asteroids, UFOs with friendly aliens, rockets that blast off, a warp tunnel of light rings, and low gravity for big floaty jumps |
+| 🏖️ | **Sunny Beach** | palm trees, parasols, sandcastles, crabs and a lighthouse |
+| 🦕 | **Dino Jungle** | friendly dinosaurs, flying pterodactyls, a smoking volcano and a tunnel of bones |
+| 🍭 | **Candy Land** | chocolate road with sprinkles, lollipop and cotton-candy trees, cupcake houses, a giant birthday cake |
+| 🧸 | **Toy Town** | building-block houses, crayons and alphabet blocks |
+| 🐠 | **Under the Sea** | coral, jellyfish, an octopus and rippling light |
+| ⛄ | **Snowy Peaks** | falling snow, snowmen, igloos, chalets with twinkling lights, penguins on a frozen lake, an ice cave |
+| 🪐 | **Starry Space** | a glowing road among planets, UFOs with friendly aliens, and low gravity for big floaty jumps |
 
-Each world has its own track, jumps, boost pads, tunnel and music.
+Every world can be driven on its own home track or on seven other shapes: Zoom Oval, Jelly Bean, Wiggly Worm, Rolly Hills,
+Superstar, Grand Tour and **Surprise!**, which is a brand new track each time. Pick day, sunset or night, and the weather too.
+
+## Four games
+
+- 🏁 **Race** – first over the line, with a podium at the end.
+- ⭐ **Star Hunt** – 75 seconds to grab as many stars as you can. Giant ones count as five.
+- 🎈 **Balloon Party** – 75 seconds of popping. Golden balloons count as five.
+- 👻 **Beat the Ghost** – two laps against your own best run (or a gentle pace-setter the first time).
+
+Star Hunt and Balloon Party have bronze, silver and gold goals. Best scores and ghosts are saved on the device.
 
 ## How to play
 
@@ -48,9 +68,27 @@ Each world has its own track, jumps, boost pads, tunnel and music.
   and drive through the **bubble car wash**.
 - Bumpers are bouncy, crashes are just *boing!*, and every race ends on a podium with a trophy or medal.
 - Parents: the 🏠 button must be **held for a second** to leave a race, so little hands don't quit by accident.
-  Laps (1/2/3/5, or ∞ to just drive around forever), music, voice and the ✨ glow effects can be set on the car picker screen.
 
-Keyboard: ← → steer, Space honk, ↑ / Shift boost, Enter start, Esc back.
+### Two players
+
+Tap **👫 2 players** on the title screen and each pick a car. The screen splits side by side, or one above the other if the
+device is held upright. Each player has their own buttons, power-ups and score, and whoever is behind gets a gentle tailwind.
+
+### Controls
+
+| | One player | Player 1 | Player 2 |
+|---|---|---|---|
+| Touch | big buttons, or tap / tilt | their half of the screen | their half of the screen |
+| Keyboard | ← → steer, ↑ or Shift boost, Space honk | A D steer, W boost, S honk | ← → steer, ↑ boost, ↓ honk |
+| Gamepad | any | first one | second one |
+
+Enter starts and Esc goes back.
+
+### Options (⚙️)
+
+- **Driving:** speed (gentle, zippy, turbo), steering help from none up to self-driving, steer with buttons, taps or tilt, four cameras.
+- **Racing:** 1, 2, 3 or 5 laps or ∞ to just drive around, how good and how many the other racers are, mirrored tracks.
+- **Picture and sound:** graphics quality, calm mode (no shaking, flashing or blur), music, sounds and talking.
 
 ## Running it
 
@@ -73,25 +111,30 @@ When you change files, bump `VERSION` in `sw.js` so installed copies pick up the
 
 ## Under the hood
 
-- [three.js](https://threejs.org) r170 and its post-processing addons, vendored in `vendor/` so the game runs offline. MIT licence in `vendor/three.LICENSE`.
+- [three.js](https://threejs.org) r170, vendored in `vendor/` so the game runs offline. MIT licence in `vendor/three.LICENSE`.
 - [Fredoka](https://fonts.google.com/specimen/Fredoka) font, vendored in `fonts/` (SIL Open Font License, `fonts/OFL.txt`).
-- Visuals: PBR materials with clear-coat car paint, image-based lighting from a generated sky, soft shadows,
-  HDR bloom (post-processing) with tone mapping and MSAA, soft contact shadows, skid marks, wind-swaying plants,
-  instanced scenery split into chunks for culling. On slower tablets the game drops the bloom first, then resolution.
+- Visuals: PBR materials with clear-coat car paint, image-based lighting from a generated sky with drifting clouds, sun shadows,
+  wind-blown grass, water, and a post-processing chain written for the game (ambient occlusion, bloom, sun shafts, colour grading).
+  There are four quality levels; on *Auto* the game steps down by itself if frames get slow.
 - Audio: WebAudio synthesis for engines, horns, effects and an original tune per world, plus the browser's speech voice for callouts.
 
 ```
 index.html          UI, styles, import map
-js/main.js          game flow, driving physics, AI, power-ups, cameras, podium, input, HUD
-js/world.js         track maths, sky, lighting, terrain, road, tunnel and shared race furniture
-js/themes.js        the four worlds: track layouts, palettes and scenery
+js/main.js          game flow, driving physics, AI, power-ups, cameras, split screen, podium, input, HUD
+js/modes.js         Star Hunt, Balloon Party, Beat the Ghost, saved scores
+js/world.js         track maths, terrain, road, tunnel and shared race furniture
+js/themes.js, js/themes2.js     the eight worlds: home tracks, palettes and scenery
+js/courses.js       the other track shapes, and where jumps and boosts go
+js/nature.js, js/ambient.js     sky, clouds, grass, trees, water, weather, animals
+js/gfx.js, js/post.js           quality levels, lighting, post-processing
 js/props.js         stars, gift boxes, block towers, beach balls, balloon arches, bubble car wash
-js/post.js          bloom post-processing
-js/vehicles.js      the twelve vehicles, faces, decals and animation
-js/particles.js     smoke, sparkles, confetti, fireworks, rainbow trail
+js/vehicles.js, js/vehicles2.js the sixteen vehicles, faces, decals and animation
+js/garage.js        paint, finishes, hats, boost trails and the workshop
+js/options.js       saved options
+js/particles.js     smoke, sparkles, confetti, fireworks, boost trails
 js/audio.js         synthesised sound, music and speech
 js/geo.js, js/textures.js, js/util.js   helpers
 sw.js, manifest.webmanifest, icons/     PWA bits
 ```
 
-Debug helpers: `?car=buzz&world=candy&go` jumps straight into a race; `window.NS` exposes the game state in the console.
+Debug helpers: `?car=buzz&world=candy&course=oval&mode=stars&players=2&go` jumps straight into a game; `window.NS` exposes the game state in the console.

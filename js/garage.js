@@ -142,7 +142,7 @@ const hatMakers = {
   },
 };
 // where the hat sits: [x, z, size]
-const HAT_SPOT = { zoomy: [0, -0.35, 0.9], buzz: [0, -0.4, 1], chugga: [0, -1.3, 1], stompy: [0, -0.2, 0.95], sparky: [0, 1.75, 1], sprinkles: [0, 1.0, 0.85], weewoo: [0, -0.35, 0.9], tilly: [0, -0.7, 0.95], diggy: [0, 0, 1], chompy: [0, 1.4, 0.8], blastoff: [0, 0.6, 0.9], bus: [0, 1.2, 1.1] };
+const HAT_SPOT = { zoomy: [0, -0.35, 0.9], buzz: [0, -0.4, 1], chugga: [0, -1.3, 1], stompy: [0, -0.2, 0.95], sparky: [0, 1.75, 1], sprinkles: [0, 1.0, 0.85], weewoo: [0, -0.35, 0.9], tilly: [0, -0.7, 0.95], diggy: [0, 0, 1], chompy: [0, 1.4, 0.8], blastoff: [0, 0.6, 0.9], bus: [0, 1.2, 1.1], quackers: [0, 0.85, 0.8], twinkle: [0, 1.42, 0.62], dotty: [0, 1.5, 0.8], hotdog: [0, 1.15, 0.75] };
 const ray = new THREE.Raycaster();
 export function setHat(model, id) {
   if (model._hatId === (id || '')) return;

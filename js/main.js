@@ -71,6 +71,7 @@ let racers = [], finishCount = 0;
 // the people playing: one, or two sharing the screen. player is always the first.
 let players = [], player = null, playerCount = 1;
 let mode = MODES[O.mode] || MODES.race, goal = O.laps, ghost = null;
+const ghostCars = new Map(); // see-through copies, kept for next time
 const split = () => players.length > 1;
 let laps = O.laps;
 let selIdx = clamp(storage.get('car', 0), 0, VEHICLES.length - 1);
@@ -536,7 +537,8 @@ function setupRace(defs = []) {
   if (M.id === 'ghost' && player) {
     const run = runs.get(runKey()) || paceRun(track, goal, spots[0][0], SPD * BASE_SPEED * 0.8);
     const def = VEHICLES.find((v) => v.id === run.car) || pickOne(VEHICLES.filter((v) => v !== player.def));
-    ghost = new Ghost(scene, buildVehicle(def), run); ghost.def = def; ghost.rec = [];
+    if (!ghostCars.has(def.id)) ghostCars.set(def.id, buildVehicle(def));
+    ghost = new Ghost(scene, ghostCars.get(def.id), run); ghost.def = def; ghost.rec = [];
   }
   const lanes = shuffle([-4.6, -2.2, 0, 2.2, 4.6, 1, -1]);
   others.forEach((def, i) => {
@@ -746,6 +748,7 @@ function updateProps(dt) {
   props.balls.update(dt, racers, propHooks.ball);
   props.gates.update(dt, T, mode.id === 'pop' && player ? players : racers, propHooks.pop);
   props.wash.update(dt, T, racers, propHooks.wash);
+  props.stars.lineUp = state.mode === 'countdown';
   props.stars.update(dt, T, players.map((p) => p.s));
 }
 
@@ -1217,7 +1220,7 @@ function snapCar(def, c2, g) {
   show.slot.scale.setScalar(1); show.slot.position.y = 0.45;
   show.table.rotation.y = -0.65;
   show.model.update(0.016, 1, { speed: 0, steer: 0, look: 0 });
-  const tall = (def.id === 'stompy' || def.id === 'sprinkles' ? 0.5 : 0) + ((looks[def.id] || {}).h ? 0.5 : 0);
+  const tall = (['stompy', 'sprinkles', 'twinkle'].includes(def.id) ? 0.5 : 0) + ((looks[def.id] || {}).h ? 0.5 : 0);
   show.cam.position.set(0, 3.2 + tall, 9.8 + tall * 1.5);
   show.cam.fov = 34; show.cam.updateProjectionMatrix();
   show.cam.lookAt(0, 1.25 + tall, 0);

@@ -100,6 +100,10 @@ const ENGINES = {
   roar: { base: 44, k: 2.6, type: 'sawtooth', vol: 1.1 },
   blast: { base: 70, k: 3.6, type: 'sawtooth', vol: 0.8, vib: 12 },
   bus: { base: 40, k: 2.2, type: 'sawtooth', vol: 1 },
+  quack: { base: 58, k: 2.6, type: 'square', vol: 0.8, chug: true },
+  magic: { base: 78, k: 3.4, type: 'triangle', vol: 1.3 },
+  bell: { base: 105, k: 2.8, type: 'sawtooth', vol: 0.7, vib: 18 },
+  toot: { base: 42, k: 2.3, type: 'square', vol: 0.9, chug: true },
 };
 
 export class Sound {
@@ -243,6 +247,27 @@ export class Sound {
         [880, 660, 440].forEach((f, i) => this.tone({ type: 'sine', f, t: i * 0.16, dur: 0.1, rel: 0.03, vol: v(0.14) }));
         this.noise({ t: 0.5, dur: 0.8, f: 300, f2: 4000, q: 0.8, vol: v(0.3), att: 0.05 });
         this.tone({ type: 'sine', f: 200, f2: 1600, t: 0.5, dur: 0.7, rel: 0.2, vol: v(0.12) });
+        break;
+      case 'quack':
+        for (const [t, f] of [[0, 330], [0.24, 350], [0.48, 310]]) {
+          this.tone({ type: 'sawtooth', f, f2: f * 0.72, t, dur: 0.13, att: 0.01, rel: 0.05, vol: v(0.3), filter: ['bandpass', 1500, 4, 900] });
+          this.tone({ type: 'square', f: f * 1.01, f2: f * 0.7, t, dur: 0.12, att: 0.01, rel: 0.05, vol: v(0.08), filter: ['lowpass', 2200, 2] });
+        }
+        break;
+      case 'magic':
+        [79, 84, 88, 91, 96, 100].forEach((n, i) => {
+          this.tone({ type: 'triangle', f: midi(n), t: i * 0.07, dur: 0.08, rel: 0.45, vol: v(0.16) });
+          this.tone({ type: 'sine', f: midi(n + 12), t: i * 0.07 + 0.03, dur: 0.04, rel: 0.5, vol: v(0.06) });
+        });
+        break;
+      case 'bell':
+        for (const t of [0, 0.4]) for (let i = 0; i < 6; i++) for (const f of [2093, 2794]) this.tone({ type: 'sine', f, t: t + i * 0.045, dur: 0.02, att: 0.003, rel: i === 5 ? 0.35 : 0.08, vol: v(0.09) });
+        break;
+      case 'toot':
+        for (const [t, d] of [[0, 0.16], [0.24, 0.5]]) {
+          this.tone({ type: 'sawtooth', f: 170, f2: 330, t, dur: d, att: 0.03, rel: 0.08, vol: v(0.2), filter: ['bandpass', 800, 2, 1300] });
+          this.tone({ type: 'square', f: 172, f2: 334, t, dur: d, att: 0.03, rel: 0.08, vol: v(0.08), filter: ['lowpass', 1500, 1] });
+        }
         break;
       case 'bus': {
         // "The Wheels on the Bus" (traditional)

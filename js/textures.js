@@ -98,6 +98,16 @@ export function boostTexture() {
   return toTex(c, { repeat: true });
 }
 
+// the tall back of a ramp: a row of stars between scalloped edges
+export function rampBackTexture(color) {
+  const [c, g] = canvas(1024, 128);
+  g.fillStyle = color; g.fillRect(0, 0, 1024, 128);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i <= 16; i++) { g.beginPath(); g.arc(i * 64, 0, 26, 0, 7); g.fill(); }
+  g.fillStyle = '#4a2f7a'; g.fillRect(0, 116, 1024, 12);
+  ['#ffe14d', '#ffffff', '#6fe0ff', '#ffffff', '#ffe14d', '#ffffff', '#6fe0ff', '#ffffff'].forEach((k, i) => { star(g, 64 + i * 128, 78, 34, 15); g.fillStyle = k; g.fill(); });
+  return toTex(c);
+}
 export function rampTexture() {
   const [c, g] = canvas(256, 256);
   g.fillStyle = '#ffcf33'; g.fillRect(0, 0, 256, 256);

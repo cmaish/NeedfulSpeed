@@ -6,6 +6,7 @@ import {
 } from './geo.js';
 import * as TX from './textures.js';
 import { damp, clamp } from './util.js';
+import { MORE_VEHICLES } from './vehicles2.js';
 
 // ------------------------------------------------------------ materials
 const cache = new Map();
@@ -14,7 +15,7 @@ export const paint = (color, o = {}) => cached(`paint:${color}:${JSON.stringify(
   new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, ...o }));
 export const matte = (color, roughness = 0.6) => cached(`matte:${color}:${roughness}`, () =>
   new THREE.MeshStandardMaterial({ color, roughness }));
-const M = {
+export const M = {
   tire: new THREE.MeshStandardMaterial({ color: '#25252b', roughness: 0.88 }),
   tread: new THREE.MeshStandardMaterial({ color: '#2c2c34', roughness: 0.8 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e9eef4', metalness: 1, roughness: 0.16 }),
@@ -95,7 +96,7 @@ function sidePainter(color, boxR, draw, res = 200) {
   return { left: make(1), right: make(-1) };
 }
 
-function decoratedBody(drawShape, width, bevel, color, boxR, draw) {
+export function decoratedBody(drawShape, width, bevel, color, boxR, draw) {
   let geo = profileBody(drawShape, width, bevel);
   const groups = geo.groups.map((g) => ({ ...g }));
   geo = smoothNormals(geo, 38);
@@ -124,7 +125,7 @@ function decoratedBody(drawShape, width, bevel, color, boxR, draw) {
 }
 
 // Transparent decal plane for flat box sides (x = +-halfX).
-function decalPlanes(model, tex, w, h, halfX, y, z, parent) {
+export function decalPlanes(model, tex, w, h, halfX, y, z, parent) {
   const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -4 });
   for (const side of [-1, 1]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
@@ -1065,6 +1066,7 @@ export const VEHICLES = [
   { id: 'chompy', name: 'Chompy', short: 'Chompy', emoji: '🦖', color: '#4fd65a', horn: 'roar', say: 'Chompy the dino! Roooar!', build: buildChompy, speed: 0.98, len: 5.2, bouncy: 1.3 },
   { id: 'blastoff', name: 'Blastoff', short: 'Blastoff', emoji: '🚀', color: '#ff3b4e', paint: '#f4f6ff', horn: 'blast', say: 'Blastoff! Three, two, one, zoom!', build: buildBlastoff, speed: 1.0, len: 5.0, bouncy: 0.9 },
   { id: 'bus', name: 'Busy Bus', short: 'Busy Bus', emoji: '🚌', color: '#ffad0a', horn: 'bus', say: 'Busy Bus! The wheels go round and round!', build: buildBusyBus, speed: 0.95, len: 6.4, bouncy: 1, camDist: 11.5 },
+  ...MORE_VEHICLES,
 ];
 
 export function buildVehicle(def) {

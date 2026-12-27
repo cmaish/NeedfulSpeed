@@ -494,18 +494,19 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   {
     const topMat = new THREE.MeshStandardMaterial({ map: TX.rampTexture(), roughness: 0.5, side: THREE.DoubleSide });
     const sideMat = new THREE.MeshStandardMaterial({ color: theme.rampSide || '#ff8a1f', roughness: 0.5, side: THREE.DoubleSide });
+    const backMat = new THREE.MeshStandardMaterial({ map: TX.rampBackTexture(theme.rampSide || '#ff8a1f'), roughness: 0.5, side: THREE.DoubleSide });
     for (const r of track.ramps) {
       const w = ROAD_W + 0.6, h = r.h, len = r.len;
       const A = [-w / 2, 0, 0], B = [w / 2, 0, 0], C = [w / 2, h, len], D = [-w / 2, h, len];
       const C2 = [w / 2, 0, len], D2 = [-w / 2, 0, len];
       const pos = [...A, ...C, ...B, ...A, ...D, ...C, ...D2, ...D, ...C, ...D2, ...C, ...C2, ...A, ...D2, ...D, ...B, ...C, ...C2];
-      const uv = [0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, ...new Array(24).fill(0)];
+      const uv = [0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, ...new Array(12).fill(0)];
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.addGroup(0, 6, 0); g.addGroup(6, 12, 1);
+      g.addGroup(0, 6, 0); g.addGroup(6, 6, 2); g.addGroup(12, 6, 1);
       g.computeVertexNormals();
-      const m = add(placeOnTrack(new THREE.Mesh(g, [topMat, sideMat]), r.s, 0, 0.02));
+      const m = add(placeOnTrack(new THREE.Mesh(g, [topMat, sideMat, backMat]), r.s, 0, 0.02));
       m.castShadow = true; m.receiveShadow = true;
     }
   }

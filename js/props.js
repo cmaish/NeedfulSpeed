@@ -24,7 +24,7 @@ export class Stars {
     };
     const nearRamp = (s) => track.ramps.some((r) => { const d = track.sDelta(r.s, s); return d > -26 && d < r.len + 30; });
     let k = 0;
-    for (let s = 24; s < L - 20; s += hunt ? 21 : 32) {
+    for (let s = 24; s < L - 62; s += hunt ? 21 : 32) {
       if (nearRamp(s) || nearRamp(s + 12)) continue;
       if (hunt && k % 5 === 4) { k++; const b = add(s + 6, [-3.5, 3.5, 0][k % 3], 2); b.v = 5; b.r = 1.6; continue; }
       const pat = k++ % 4;
@@ -39,7 +39,8 @@ export class Stars {
       const n = g < 25 ? 9 : 6, dtj = g < 25 ? 0.13 : 0.1;
       for (let j = 1; j <= n; j++) { const t = j * dtj; add(r.s + r.len + v * t, 0, r.h + vy * t - 0.5 * g * t * t + 1.1); }
     }
-    this.list = list;
+    for (const st of list) st.grid = st.s > L - 62; // hidden while the cars line up
+    this.list = list; this.lineUp = false; this.gridK = 1;
     this.bonus = [];
     const mat = new THREE.MeshStandardMaterial({ color: '#ffd21f', emissive: '#ffb300', emissiveIntensity: 1.1, metalness: 0.35, roughness: 0.25 });
     this.mesh = new THREE.InstancedMesh(starGeo(), mat, list.length + 44);
@@ -64,10 +65,12 @@ export class Stars {
   // near: where the players are, so that stars never pop up right in front of them
   update(dt, t, near = null) {
     let n = 0;
+    this.gridK = this.lineUp ? 0 : Math.min(1, this.gridK + dt * 2);
     if (this.hunt) for (const st of this.list) if (st.got && (st.back = (st.back || 0) + dt) > 7 && !close(this.track, near, st.s, 60)) { st.got = false; st.back = 0; st.x = st.bx; st.y = st.by; st.z = st.bz; }
     const draw = (st) => {
       let sc = 0.75;
       if (st.got) { st.pop = Math.min(1, st.pop + dt * 5); sc = st.pop < 1 ? 0.75 * (1 + st.pop * 0.8) * (1 - st.pop) : 0; }
+      if (st.grid) sc *= this.gridK;
       o3.position.set(st.x, st.y + Math.sin(t * 3 + st.ph) * 0.18 + (st.got ? st.pop * 1.5 : 0), st.z);
       o3.rotation.set(0, t * 2.5 + st.ph, 0);
       o3.scale.setScalar(sc * (st.sky ? 1.2 : st.v > 1 ? 2.3 + Math.sin(t * 5) * 0.12 : 1));
