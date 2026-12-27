@@ -19,6 +19,7 @@ import { O, onOption, setOption, renderOptions, syncOptions } from './options.js
 import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } from './garage.js';
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
+import { CUPS, CupRun, trophies, TROPHY, buildTrophy } from './cups.js';
 
 const THEMES = ['meadow', 'beach', 'city', 'dino', 'candy', 'canyon', 'toys', 'sea', 'clouds', 'snow', 'spooky', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES, ...THEMES3].find((t) => t.id === id));
 const $ = (id) => document.getElementById(id);
@@ -152,11 +153,13 @@ const baseFov = () => clamp(60 + (1.2 - viewAspect()) * 45, 60, 78);
 const backOff = () => lerp(1.25, 1, smoothstep(0.55, 1.05, viewAspect()));
 
 // ---------------------------------------------------------------- worlds
+// a cup in progress, or nothing
+let cup = null;
 async function loadWorld(i, withScreen = true) {
-  const theme = THEMES[i];
+  const theme = THEMES[i], sky = { time: cup?.round.time || O.time, weather: O.weather };
   worldIdx = i; storage.set('worldId', theme.id);
   const course = COURSES[courseIdx];
-  const key = `${theme.id}|${courseTag(course)}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
+  const key = `${theme.id}|${courseTag(course)}|${sky.time}|${sky.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
   if (loadedTheme === key) return;
   if (withScreen) {
     showScreen('loading');
@@ -166,7 +169,7 @@ async function loadWorld(i, withScreen = true) {
   clearRacers();
   if (world) world.dispose();
   scene.environment?.dispose();
-  world = buildWorld(renderer, scene, theme, tier, { ...O, points: course.id === 'home' ? null : coursePoints(course, theme) });
+  world = buildWorld(renderer, scene, theme, tier, { ...O, ...sky, points: course.id === 'home' ? null : coursePoints(course, theme) });
   post.setLook(world.atm);
   // a real light for the player's headlamps, only where it is dark
   if (headlamp) { scene.remove(headlamp, headlamp.target); headlamp.dispose(); headlamp = null; }
@@ -531,9 +534,11 @@ function fitProps(kind) {
 function setupRace(defs = []) {
   clearRacers();
   const L = track.length, M = defs.length ? mode : MODES.race;
-  goal = M.time ? 0 : M.laps ?? laps;
+  goal = M.time ? 0 : cup && defs.length ? Math.min(2, laps) : M.laps ?? laps;
   fitProps(M.id === 'stars' || M.id === 'pop' ? M.id : 'race');
   const others = shuffle(VEHICLES.filter((v) => !defs.includes(v))).slice(0, defs.length ? Math.min(O.rivals, M.rivals ?? 9, 8 - defs.length) : 6);
+  // the same friends race through the whole cup
+  if (cup && defs.length) { if (cup.field) others.splice(0, others.length, ...cup.field); else cup.field = [...others]; }
   others.sort((a, b) => (a.id === 'chugga') - (b.id === 'chugga'));
   const grid = [[L - 6, -3.4], [L - 6, 3.4], [L - 14, -3.4], [L - 14, 3.4], [L - 23, -3.4], [L - 23, 3.4], [L - 32, -3.4], [L - 32, 3.4]];
   // always a car or two to chase, never last on a big grid; two players start next to each other
@@ -884,13 +889,13 @@ function endRace() {
   sound.fanfare();
   world.crowd.setExcite(1);
   const top = [...players].sort((a, b) => a.order - b.order)[0], place = top.order;
-  let say, big = 'FINISH!', head, line, cup;
+  let say, big = 'FINISH!', head, line, icon;
   if (mode.time) {
     const pts = score(top), medal = mode.goals.filter((g) => pts >= g).length, u = mode.unit;
-    big = "TIME'S UP!"; cup = medal ? MEDALS[medal - 1] : mode.emoji;
+    big = "TIME'S UP!"; icon = medal ? MEDALS[medal - 1] : mode.emoji;
     if (split()) {
       const [a, b] = players.map(score);
-      head = a === b ? "IT'S A TIE!" : `PLAYER ${top.pn + 1} WINS!`; cup = a === b ? '🤝' : '🏆';
+      head = a === b ? "IT'S A TIE!" : `PLAYER ${top.pn + 1} WINS!`; icon = a === b ? '🤝' : '🏆';
       line = `1️⃣ ${u} ${a}   2️⃣ ${u} ${b}`; say = a === b ? "It's a tie! Hooray for both!" : `Player ${top.pn + 1} wins! Hooray!`;
     } else {
       const old = best.get(bestKey()), rec = best.score(bestKey(), pts) && old > 0;
@@ -900,20 +905,31 @@ function endRace() {
   } else if (mode.id === 'ghost') {
     const t = top.time, old = runs.get(runKey()), target = ghost.run.time, beat = t < target;
     if (!old || t < old.time) runs.save(runKey(), t, top.def.id, ghost.rec, COURSES[courseIdx].id !== 'surprise');
-    big = beat ? 'WIN!' : 'FINISH!'; cup = beat ? '🏆' : '👻'; head = beat ? 'YOU BEAT IT!' : 'SO CLOSE!';
+    big = beat ? 'WIN!' : 'FINISH!'; icon = beat ? '🏆' : '👻'; head = beat ? 'YOU BEAT IT!' : 'SO CLOSE!';
     line = `⏱️ ${fmtTime(t)}   👻 ${fmtTime(target)}`; say = beat ? 'You beat the ghost! Hooray!' : 'The ghost got there first! Try again!';
   } else {
     const words = ['', 'You win! Hooray!', 'Second place! Great driving!', 'Third place! Well done!', 'Fourth place! Super job!', 'Fifth place! Good racing!', 'You finished! Hooray!'];
     if (place === 1) big = 'WIN!';
-    cup = place === 1 ? '🏆' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🎖️';
+    icon = place === 1 ? '🏆' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🎖️';
     head = split() ? `PLAYER ${top.pn + 1} WINS!` : place === 1 ? 'YOU WIN!' : `${place}${ord(place)} PLACE!`;
     line = split() ? players.map((p) => `${p.pn ? '2️⃣' : '1️⃣'} ${p.order}${ord(p.order)} ⭐ ${p.stars}`).join('   ') : `⭐ × ${player.stars}`;
     say = split() ? `Player ${top.pn + 1} wins! What a race!` : words[place] || words[6];
-    if (split()) cup = '🏆';
+    if (split()) icon = '🏆';
+    if (cup) {
+      cup.score(rankedRacers());
+      line = `${cup.def.emoji} Race ${cup.i + 1} of ${cup.rounds.length}`;
+      if (cup.done) {
+        const t = cup.table, me = t.find((e) => e.me), rank = cup.rank = t.indexOf(me) + 1; cup.fresh = trophies.win(cup.def.id, rank);
+        icon = TROPHY[rank] || '🎖️'; line = `${cup.def.emoji} ${cup.def.name}`;
+        head = split() ? `PLAYER ${me.pn + 1} WINS!` : rank === 1 ? 'CHAMPION!' : `${rank}${ord(rank)} PLACE!`;
+        cup.say = split() ? `Player ${me.pn + 1} wins the ${cup.def.name}! Hip hip hooray!` : rank === 1 ? `You won the ${cup.def.name}! You are the champion!` : rank < 4 ? `You won a ${rank === 2 ? 'silver' : 'bronze'} trophy! Fantastic!` : `You finished the ${cup.def.name}! Super driving!`;
+      }
+    }
   }
   setTimeout(() => sound.say(say), 600);
   bigText(big, big === "TIME'S UP!" ? 'go small' : 'go');
-  $('trophy').textContent = cup; $('finishText').textContent = head; $('finishStars').textContent = line;
+  syncFinish();
+  $('trophy').textContent = icon; $('finishText').textContent = head; $('finishStars').textContent = line;
   releaseWake();
 }
 
@@ -1172,7 +1188,7 @@ function updateShowDeco(dt) {
 // the top three line up on the podium, with fireworks
 function showPodium() {
   state.mode = 'podium'; state.podT = 0;
-  const order = rankedRacers();
+  const order = cup?.done ? cup.table.map((e) => e.r) : rankedRacers();
   const top = order.slice(0, 3);
   show.winners = [];
   if (show.model) show.slot.remove(show.model.root);
@@ -1206,7 +1222,18 @@ function showPodium() {
   show.cam.updateProjectionMatrix();
   show.cam.lookAt(0, aspect < 1 ? 3.4 : 2.4, 0);
   show.fx.clear();
+  if (cup?.done && cup.rank < 4) { show.trophy = buildTrophy(cup.rank); show.trophy.position.set(0, 14, 3.7); show.trophy.scale.setScalar(0.86); show.trophy.userData.v = 0; show.scene.add(show.trophy); }
+  if (cup?.done) sound.say(cup.say);
   showScreen('finish');
+}
+
+// the finish screen: what to do next, and how the cup is going
+function syncFinish() {
+  const going = cup && !cup.done;
+  $('roundBtn').hidden = !going; $('againBtn').hidden = !!going; $('carsBtn').hidden = !!cup;
+  $('worldsBtn').textContent = cup ? (going ? '🗺️ Stop' : '🏆 Cups') : '🗺️ Worlds';
+  const box = $('cupBoard'); box.hidden = !cup; box.innerHTML = '';
+  if (cup) for (const e of cup.table) { const d = document.createElement('div'); d.className = e.me ? (e.pn ? 'me p2' : 'me') : ''; d.innerHTML = `<i>${e.emoji}</i><b>${e.n}</b><small>+${e.got}</small>`; box.appendChild(d); }
 }
 
 function updatePodium(dt) {
@@ -1220,6 +1247,11 @@ function updatePodium(dt) {
     w.m.root.position.y = w.base + w.hop;
     w.m.root.rotation.y = Math.sin(T * 0.8 + w.place) * 0.35;
     w.m.update(dt, T, { speed: 0, steer: 0, look: Math.sin(T * 0.7 + w.place) * 0.6, honk: w.hop > 0.3 ? 0.8 : 0, boost: false });
+  }
+  if (show.trophy) {
+    const t = show.trophy, u = t.userData; u.v -= 26 * dt; t.position.y += u.v * dt;
+    if (t.position.y < 0) { t.position.y = 0; if (u.v < -3) { sound.star(5); show.fx.confettiPop(0, 1.5, 5, 60); } u.v = u.v < -2 ? -u.v * 0.42 : 0; }
+    t.rotation.y += dt * 1.1; if (Math.random() < dt * 9) show.fx.sparkle.spawn({ x: t.position.x + rnd(-1.4, 1.4), y: t.position.y + rnd(0.6, 3.2), z: t.position.z + 1.2, color: '#ffe9a0', glow: 2, s0: 0.5, s1: 0.1, life: 0.7 });
   }
   if (Math.random() < dt * 2.5) show.fx.firework(rnd(-14, 14), rnd(9, 15), rnd(-12, -4));
   if (Math.random() < dt * 5) show.fx.confettiRain(0, 12, 0, 6, 18);
@@ -1339,7 +1371,7 @@ function selectCar(i, speak = true) {
 
 // ---------------------------------------------------------------- UI helpers
 function showScreen(id) {
-  for (const s of ['loading', 'title', 'select', 'worlds', 'courses', 'draw', 'hud', 'hud2', 'finish']) $(s).classList.toggle('on', s === id);
+  for (const s of ['loading', 'title', 'select', 'worlds', 'cups', 'courses', 'draw', 'hud', 'hud2', 'finish']) $(s).classList.toggle('on', s === id);
 }
 function bigText(text, cls = '') {
   const el = $('big').firstElementChild;
@@ -1374,6 +1406,11 @@ function buildWorldCards() {
     b.innerHTML = `<canvas width="240" height="180"></canvas><span class="nm">${c.name}</span>`;
     b.addEventListener('click', () => pickCourse(i));
     $('courseCards').appendChild(b);
+  });
+  CUPS.forEach((c, i) => {
+    const b = document.createElement('button'); b.style.setProperty('--card', c.card);
+    b.innerHTML = (c.rounds ? c.rounds.map(([w], k) => `<i class="s${k}" style="background-image:url('img/${w}.jpg')"></i>`).join('') : '<i class="q">?</i>') + `<span class="won"></span><span class="nm">${c.emoji} ${c.name}</span>`;
+    b.addEventListener('click', () => pickCup(i)); $('cupCards').appendChild(b);
   });
   const chips = (el, table, k, say) => {
     for (const [id, v] of Object.entries(table)) {
@@ -1434,7 +1471,10 @@ function updateHud(dt) {
 }
 
 // ---------------------------------------------------------------- flow
+// leaving a cup puts the chosen game back
+function leaveCup() { if (cup) { cup = null; mode = MODES[O.mode] || MODES.race; } }
 function goTitle() {
+  leaveCup();
   setupRace();
   for (const r of racers) r.speed = 20;
   state.mode = 'title';
@@ -1447,12 +1487,14 @@ function goTitle() {
 function resetShowroom() {
   for (const w of show.winners) show.scene.remove(w.m.root);
   show.winners = [];
+  if (show.trophy) { show.scene.remove(show.trophy); show.trophy.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); show.trophy = null; }
   show.table.visible = show.room.visible = true; show.podium.visible = show.stage.visible = false;
   show.fx.clear();
 }
 
 function goSelect(who = 0) {
   if (typeof who !== 'number') who = 0;
+  leaveCup();
   for (const r of players) endPower(r);
   clearRacers();
   picking = who; selIdx = picks[who];
@@ -1475,7 +1517,27 @@ function carChosen() {
   goWorlds();
 }
 
+// three races, one trophy
+let cupIdx = 0;
+function goCups() {
+  leaveCup(); state.mode = 'cups';
+  [...$('cupCards').children].forEach((b, k) => { b.classList.toggle('sel', k === cupIdx); b.querySelector('.won').textContent = TROPHY[trophies.get(CUPS[k].id)] || ''; });
+  showScreen('cups'); sound.say('Pick a cup!');
+}
+async function pickCup(i) {
+  sound.init(); sound.pop(); cupIdx = i; mode = MODES.race;
+  cup = new CupRun(CUPS[i], THEMES.map((t) => t.id), COURSES.map((c) => c.id));
+  sound.say(`${cup.def.name}! Three races!`);
+  await playRound();
+}
+async function playRound() {
+  const r = cup.round; worldIdx = THEMES.findIndex((t) => t.id === r.world); courseIdx = COURSES.findIndex((c) => c.id === r.course);
+  await loadWorld(worldIdx); startRace();
+  toast(`${cup.def.emoji} RACE ${cup.i + 1} OF ${cup.rounds.length}`);
+}
+
 function goWorlds() {
+  leaveCup();
   state.mode = 'worlds';
   [...$('worldCards').children].forEach((b, k) => b.classList.toggle('sel', k === worldIdx));
   flushThumb();
@@ -1683,18 +1745,20 @@ function bindInput() {
     if (k === 'arrowup' || k === 'w' || k === 'shift' || k === 'b') playerBoost();
     if (state.mode === 'select' && k === 'arrowleft') selectCar(selIdx - 1);
     if (state.mode === 'select' && k === 'arrowright') selectCar(selIdx + 1);
-    if (/^[1-8]$/.test(k)) { if (state.mode === 'worlds') { pickWorld(+k - 1); return; } if (state.mode === 'courses') { pickCourse(+k - 1); return; } }
+    if (/^[1-8]$/.test(k)) { if (state.mode === 'worlds') { pickWorld(+k - 1); return; } if (state.mode === 'courses') { pickCourse(+k - 1); return; } if (state.mode === 'cups' && CUPS[+k - 1]) { pickCup(+k - 1); return; } }
     if (k === 'enter') {
       if (state.mode === 'title') $('playBtn').click();
       else if (state.mode === 'select') $('goBtn').click();
       else if (state.mode === 'worlds') pickWorld(worldIdx);
       else if (state.mode === 'courses') pickCourse(courseIdx);
+      else if (state.mode === 'cups') pickCup(cupIdx);
+      else if (state.mode === 'podium') $(cup && !cup.done ? 'roundBtn' : 'againBtn').click();
       else if (state.mode === 'draw' && !$('drawGo').hidden) raceDrawing();
     }
     if (k === 'escape' && !$('options').hidden) { closeOptions(); return; }
     if (k === 'escape' && state.mode === 'race') { setPitStop(!pitStop); return; }
     if (k === 'c' && state.mode === 'race') $('camBtn').click();
-    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds', 'courses', 'draw'].includes(state.mode)) { if (state.mode === 'draw') goCourses(); else if (state.mode === 'courses') goWorlds(); else goSelect(); }
+    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds', 'cups', 'courses', 'draw'].includes(state.mode)) { if (state.mode === 'draw') goCourses(); else if (state.mode === 'courses' || state.mode === 'cups') goWorlds(); else goSelect(); }
   });
   addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
@@ -1722,9 +1786,12 @@ function bindInput() {
   $('drawWipe').addEventListener('click', () => { sound.pop(); pad.open(null); $('drawGo').hidden = $('drawWipe').hidden = true; });
   $('drawGo').addEventListener('click', () => { sound.init(); sound.pop(); raceDrawing(); });
   $('coursesBack').addEventListener('click', () => { sound.pop(); goWorlds(); });
-  $('againBtn').addEventListener('click', async () => { sound.pop(); await loadWorld(worldIdx); startRace(); });
+  $('cupsBtn').addEventListener('click', () => { sound.init(); sound.pop(); goCups(); });
+  $('cupsBack').addEventListener('click', () => { sound.pop(); goWorlds(); });
+  $('roundBtn').addEventListener('click', async () => { sound.pop(); if (!cup || cup.done) return; cup.next(); await playRound(); });
+  $('againBtn').addEventListener('click', async () => { sound.pop(); if (cup) { pickCup(cupIdx); return; } await loadWorld(worldIdx); startRace(); });
   $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
-  $('worldsBtn').addEventListener('click', () => { sound.pop(); goSelect(); goWorlds(); });
+  $('worldsBtn').addEventListener('click', () => { sound.pop(); const c = cup?.done; goSelect(); if (c) goCups(); else goWorlds(); });
   document.querySelectorAll('.musicBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); setOption('music', O.music ? 0 : storage.get('lastMusic', 3)); sound.pop(); }));
   document.querySelectorAll('.optBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); sound.pop(); openOptions(); }));
   $('optClose').addEventListener('click', () => { sound.pop(); closeOptions(); });
@@ -1830,8 +1897,9 @@ function pollPad() {
     else if (state.mode === 'select') { if (hit('l')) selectCar(selIdx - 1); if (hit('r')) selectCar(selIdx + 1); if (hit('a') || hit('s')) carChosen(); }
     else if (state.mode === 'worlds') { if (hit('l') || hit('r')) { worldIdx = (worldIdx + (now.r ? 1 : THEMES.length - 1)) % THEMES.length; goWorlds(); } if (hit('a')) pickWorld(worldIdx); if (hit('x')) goSelect(); }
     else if (state.mode === 'courses') { if (hit('l') || hit('r')) { courseIdx = (courseIdx + (now.r ? 1 : COURSES.length - 1)) % COURSES.length; goCourses(); } if (hit('a')) pickCourse(courseIdx); if (hit('x')) goWorlds(); }
+    else if (state.mode === 'cups') { if (hit('l') || hit('r')) { cupIdx = (cupIdx + (now.r ? 1 : CUPS.length - 1)) % CUPS.length; goCups(); } if (hit('a')) pickCup(cupIdx); if (hit('x')) goWorlds(); }
     else if (state.mode === 'draw') { if (hit('a') && !$('drawGo').hidden) raceDrawing(); if (hit('x')) goCourses(); }
-    else if (state.mode === 'podium') { if (hit('a')) $('againBtn').click(); if (hit('x')) $('carsBtn').click(); }
+    else if (state.mode === 'podium') { if (hit('a')) $(cup && !cup.done ? 'roundBtn' : 'againBtn').click(); if (hit('x')) $('carsBtn').click(); }
   }
 }
 
@@ -2028,7 +2096,7 @@ window.NS = {
   get track() { return track; }, get stars() { return player ? player.stars : 0; }, get power() { return player && player.power; }, get players() { return players; }, get mode() { return mode; }, get ghost() { return ghost; }, inputs, eyes, sound, VEHICLES, THEMES,
   startRace: (id) => { const i = VEHICLES.findIndex((v) => v.id === id); if (i >= 0) selIdx = picks[0] = i; startRace(); }, setMode(id) { mode = MODES[id]; }, setPlayers(n, car2) { playerCount = n; const i = VEHICLES.findIndex((v) => v.id === car2); if (i >= 0) picks[1] = i; },
   loadWorld: (id, course) => { if (course) courseIdx = COURSES.findIndex((c) => c.id === course); return loadWorld(THEMES.findIndex((t) => t.id === id), false); }, COURSES, pickWorld,
-  goSelect, goTitle, goWorlds, honk: playerHonk, boost: playerBoost, givePower: (kind, k = 0) => givePower(players[k], kind), input, showPodium,
+  get cup() { return cup; }, CUPS, pickCup, goCups, goSelect, goTitle, goWorlds, honk: playerHonk, boost: playerBoost, givePower: (kind, k = 0) => givePower(players[k], kind), input, showPodium,
   sim(seconds, step = 1 / 60, draw = true) { for (let t = 0; t < seconds; t += step) { T += step; update(step); } if (draw) render(); },
   setLaps(n) { laps = n; }, O, setOption, setTab, looks, dress,
   get world() { return world; }, get show() { return show; }, selectCar, get camera() { return camera; },

@@ -50,6 +50,12 @@ Superstar, Grand Tour, Big Heart, Kitty Cat, Whale, and **Surprise!**, which is 
 **✏️ Draw your own**: scribble any loop with a finger and the game smooths it into a road you can race on.
 Pick day, sunset or night, and the weather too.
 
+## Cups
+
+Tap 🏆 on the world screen for a cup: three short races in a row against the same friends, with points after each one and a
+big shiny trophy at the end. There are six: Sunshine, Adventure, Sweet Dreams, Moonlight, Silly Shapes and a Mystery Cup that is
+different every time. Your best trophy stays on the card. Cups work with two players too.
+
 ## Four games
 
 - 🏁 **Race** – first over the line, with a podium at the end.
@@ -128,6 +134,7 @@ When you change files, bump `VERSION` in `sw.js` so installed copies pick up the
 ```
 index.html          UI, styles, import map
 js/main.js          game flow, driving physics, AI, power-ups, cameras, split screen, podium, input, HUD
+js/cups.js          the cups, points and trophies
 js/modes.js         Star Hunt, Balloon Party, Beat the Ghost, saved scores
 js/world.js         track maths, terrain, road, tunnel and shared race furniture
 js/themes.js, js/themes2.js, js/themes3.js   the twelve worlds: home tracks, palettes and scenery

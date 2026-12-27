@@ -225,7 +225,7 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
 @media (max-width: 700px) { #modeChips button:not(.sel) span { display: none; } }
 
 /* world and course pickers */
-#worlds .title, #courses .title, #draw .title { position: absolute; top: calc(3vh + var(--safe-t)); left: 0; right: 0; text-align: center; font-size: clamp(28px, 7.4vmin, 78px); line-height: 1.15; font-weight: 700; color: #fff; -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); }
+#worlds .title, #cups .title, #courses .title, #draw .title { position: absolute; top: calc(3vh + var(--safe-t)); left: 0; right: 0; text-align: center; font-size: clamp(28px, 7.4vmin, 78px); line-height: 1.15; font-weight: 700; color: #fff; -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); }
 #courses { background: linear-gradient(rgba(20,20,60,0.18), rgba(20,20,60,0.4)), var(--photo) center / cover, var(--card); }
 #worldCards, #courseCards { position: absolute; left: calc(3vmin + var(--safe-l)); right: calc(3vmin + var(--safe-r)); top: calc(3vh + clamp(28px, 7.4vmin, 78px) * 1.35 + var(--safe-t)); bottom: calc(clamp(46px, 9.5vmin, 90px) + 7vmin + var(--safe-b)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 1.7vmin; max-width: 1500px; margin: 0 auto; }
 #worldCards button, #courseCards button { position: relative; border-radius: 3.4vmin; background: var(--card); color: #fff; font-size: clamp(16px, 3.5vmin, 34px); padding: 0; overflow: hidden; box-shadow: 0 1vmin 0 rgba(0,0,0,0.2), 0 1.6vmin 3vmin rgba(0,0,0,0.25); outline: 0.8vmin solid rgba(255,255,255,0.9); outline-offset: -0.8vmin; transition: transform 0.12s; }
@@ -236,14 +236,37 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
 #courseCards button { background: rgba(255,255,255,0.93); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #courseCards canvas { flex: 1 1 0; min-height: 0; width: 88%; object-fit: contain; margin-top: 1vmin; pointer-events: none; }
 #courseCards .nm { padding: 0 0.3em 0.75em; }
-#worldsBack, #coursesBack, #drawBack { position: absolute; top: calc(3vmin + var(--safe-t)); left: calc(3vmin + var(--safe-l)); z-index: 1; }
+#worldsBack, #coursesBack, #drawBack, #cupsBack { position: absolute; top: calc(3vmin + var(--safe-t)); left: calc(3vmin + var(--safe-l)); z-index: 1; }
 @media (min-aspect-ratio: 17/10) { #worldCards, #courseCards { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); max-width: 1900px; } }
+#cupsBtn { position: absolute; top: calc(3vmin + var(--safe-t)); right: calc(3vmin + var(--safe-r)); z-index: 1; animation: nudge 2.4s ease-in-out infinite; }
+@keyframes nudge { 0%, 70%, 100% { transform: rotate(0) scale(1); } 78% { transform: rotate(-4deg) scale(1.07); } 86% { transform: rotate(4deg) scale(1.07); } }
+#cups { background: linear-gradient(rgba(60,30,120,0.35), rgba(30,20,80,0.62)); }
+#cupCards { position: absolute; left: calc(4vmin + var(--safe-l)); right: calc(4vmin + var(--safe-r)); top: calc(3vh + clamp(28px, 7.4vmin, 78px) * 1.45 + var(--safe-t)); bottom: calc(4.5vmin + var(--safe-b)); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2.4vmin; max-width: 1500px; margin: 0 auto; }
+#cupCards button { position: relative; overflow: hidden; border-radius: 4vmin; padding: 0; background: var(--card); color: #fff; font-size: clamp(18px, 4.6vmin, 44px); box-shadow: 0 1vmin 0 rgba(0,0,0,0.2), 0 1.6vmin 3vmin rgba(0,0,0,0.25); transition: transform 0.12s; }
+#cupCards button::after, #worldCards button::after { content: ''; position: absolute; inset: 0; border: 0.8vmin solid #ffd23f; border-radius: inherit; pointer-events: none; }
+#worldCards button::after { border-color: rgba(255,255,255,0.92); }
+#worldCards button.sel::after { border-color: var(--yellow); border-width: 1.3vmin; }
+#cupCards button:active { transform: scale(0.96); }
+#cupCards button.sel::after { border-color: #fff; border-width: 1.3vmin; }
+#cupCards i { position: absolute; top: 0; bottom: 0; width: 42%; background-size: cover; background-position: center; }
+#cupCards .s0 { left: 0; clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%); }
+#cupCards .s1 { left: 34%; width: 40%; clip-path: polygon(22% 0, 100% 0, 76% 100%, 0 100%); }
+#cupCards .s2 { left: 66%; width: 34%; clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); }
+#cupCards .q { inset: 0; width: 100%; display: grid; place-items: center; font-style: normal; font-size: 3.4em; padding-bottom: 0.3em; -webkit-text-stroke: 0.06em var(--ink); paint-order: stroke fill; color: #ffe14d; }
+#cupCards .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.4em 0.3em 0.5em; background: linear-gradient(transparent, rgba(20,16,60,0.75)); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; white-space: normal; line-height: 1.05; }
+#cupCards .won { position: absolute; top: 0.15em; right: 0.3em; font-size: 1.7em; filter: drop-shadow(0 0.08em 0 rgba(0,0,0,0.35)); }
+#cupBoard { position: absolute; left: 0; right: 0; bottom: calc(4vh + clamp(52px, 12.5vmin, 118px) + var(--safe-b)); display: flex; flex-wrap: wrap; justify-content: center; gap: 1vmin; padding: 0 2vmin; }
+#cupBoard[hidden] { display: none; }
+#cupBoard div { position: relative; display: flex; align-items: center; gap: 0.25em; background: rgba(255,255,255,0.88); border-radius: 99px; padding: 0.12em 0.55em 0.12em 0.35em; font-size: clamp(17px, 3.9vmin, 38px); color: var(--ink); animation: popIn 0.45s cubic-bezier(.2,1.6,.4,1) backwards; }
+#cupBoard i { font-style: normal; } #cupBoard small { font-size: 0.55em; color: #2f9e44; }
+#cupBoard .me { background: var(--yellow); box-shadow: 0 0 0 0.12em #fff; } #cupBoard .p2 { background: #8fdcff; }
+.btn.next { --c: #4fd65a; --d: #2f9e44; animation: nudge 2s ease-in-out infinite; }
 #draw { background: #fffaf0 radial-gradient(circle, #d9e4f7 1.6px, transparent 2px) 0 0 / 34px 34px; }
 #paper { pointer-events: auto; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 #draw .title { pointer-events: none; }
 #draw .row { position: absolute; left: 0; right: 0; bottom: calc(3.5vmin + var(--safe-b)); display: flex; justify-content: center; gap: 3vmin; pointer-events: none; }
 #draw .row .btn { pointer-events: auto; }
-@media (orientation: portrait) { #worldCards, #courseCards { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); } #worldCards .nm { font-size: 0.86em; } #worlds .title, #courses .title, #draw .title { font-size: clamp(24px, 6.4vmin, 60px); padding: 0 12vmin; } }
+@media (orientation: portrait) { #worldCards, #courseCards { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); } #worldCards .nm { font-size: 0.86em; } #cupCards { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); } #cupsBtn span { display: none; } #worlds .title, #cups .title, #courses .title, #draw .title { font-size: clamp(24px, 6.4vmin, 60px); padding: 0 14vmin; } }
 
 /* power-up badge */
 #power { position: absolute; top: calc(15vmin + var(--safe-t)); left: 50%; transform: translateX(-50%); font-size: clamp(24px, 6vmin, 52px); flex-direction: column; gap: 0.12em; padding: 0.15em 0.6em 0.25em; animation: popIn 0.4s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
@@ -353,7 +376,9 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
 <div id="finish" class="screen">
   <div class="top"><span class="trophy" id="trophy">🏆</span><h2 id="finishText">YOU WIN!</h2></div>
   <div class="stars" id="finishStars">⭐ × 0</div>
+  <div id="cupBoard" hidden></div>
   <div class="row">
+    <button class="btn next" id="roundBtn" hidden>Next race ▶</button>
     <button class="btn pink" id="againBtn">🔁 Again!</button>
     <button class="btn blue" id="carsBtn">🚗 Cars</button>
     <button class="btn yellow" id="worldsBtn">🗺️ Worlds</button>
@@ -362,12 +387,19 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
 
 <div id="worlds" class="screen">
   <button class="btn yellow round mini" id="worldsBack" aria-label="Back to cars">◀</button>
+  <button class="btn pink mini" id="cupsBtn" aria-label="Cups">🏆 <span>Cups</span></button>
   <div class="title">Where shall we race?</div>
   <div id="worldCards"></div>
   <div id="skyRow">
     <div class="chips" id="timeChips" role="group" aria-label="Time of day"></div>
     <div class="chips" id="weatherChips" role="group" aria-label="Weather"></div>
   </div>
+</div>
+
+<div id="cups" class="screen">
+  <button class="btn yellow round mini" id="cupsBack" aria-label="Back to worlds">◀</button>
+  <div class="title">🏆 Pick a cup!</div>
+  <div id="cupCards"></div>
 </div>
 
 <div id="courses" class="screen">
