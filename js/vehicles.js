@@ -345,7 +345,7 @@ export class Model {
     const ex = st.honk || 0;
     this.lookX = damp(this.lookX, clamp(st.look ?? st.steer, -1, 1), 6, dt);
     for (const e of this.eyes) {
-      const s = 1 + ex * 0.25;
+      const s = (1 + ex * 0.25) * (this.eyeK || 1);
       e.eye.scale.set(s, s * (1 - blink * 0.92) * (st.boost ? 0.82 : 1), s);
       const lx = this.lookX * 0.32, ly = (st.lookY || 0) * 0.2 + (st.boost ? -0.05 : 0);
       const dz = 0.55 * (Math.sqrt(Math.max(0, 1 - lx * lx - ly * ly)) - 1);

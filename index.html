@@ -132,6 +132,15 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
 button:focus-visible { outline: 4px solid #fff; box-shadow: 0 0 0 7px var(--ink); }
 #optBody .reset { margin-top: 20px; }
 
+/* silly switches */
+#sillyGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.6vmin, 16px); padding: 4px 24px 26px; overflow-y: auto; touch-action: pan-y; }
+#sillyGrid button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em; padding: 0.7em 0.2em 0.6em; border-radius: 22px; background: #efe6d6; font-size: clamp(13px, 2.5vmin, 20px); white-space: normal; line-height: 1.1; box-shadow: 0 5px 0 rgba(0,0,0,0.1); transition: transform 0.12s; }
+#sillyGrid i { font-style: normal; font-size: clamp(34px, 8vmin, 64px); line-height: 1.1; }
+#sillyGrid button.sel { background: linear-gradient(160deg, #ffe14d, #ff9ad5); box-shadow: 0 5px 0 #d4588f; }
+#sillyGrid button.sel i { animation: wob 0.7s ease-in-out infinite alternate; }
+@keyframes wob { from { transform: rotate(-9deg) scale(1.02); } to { transform: rotate(9deg) scale(1.1); } }
+@media (orientation: portrait) and (max-width: 700px) { #sillyGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px 14px 18px; } }
+
 /* sky pickers on the world screen */
 #skyRow { position: absolute; left: 0; right: 0; bottom: calc(2.4vmin + var(--safe-b)); display: flex; justify-content: center; gap: 3vmin; }
 .chips { display: flex; gap: 0.9vmin; background: rgba(255,255,255,0.8); border-radius: 99px; padding: 0.8vmin; }
@@ -158,6 +167,10 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
 #honk, #boost, .half .honk, .half .boost { position: absolute; bottom: calc(5vmin + var(--safe-b)); font-size: clamp(34px, 8.5vmin, 76px); width: 1.8em; height: 1.8em; }
 #honk { left: calc(3vmin + clamp(90px, 22vmin, 190px) + 3vmin + var(--safe-l)); }
 #boost { right: calc(3vmin + clamp(90px, 22vmin, 190px) + 3vmin + var(--safe-r)); }
+/* button size, picked in the options */
+body[data-btn=small] :is(#hud, #hud2) :is(.steer, .btn.round:not(.mini)) { zoom: 0.76; }
+body[data-btn=big] #hud :is(.steer, .btn.round:not(.mini)) { zoom: 1.22; }
+body[data-btn=big] #hud2 :is(.steer, .btn.round:not(.mini)) { zoom: 1.12; }
 :is(#boost, .half .boost) .ring { position: absolute; inset: -0.12em; border-radius: 50%; background: conic-gradient(rgba(255,255,255,0.95) var(--p, 100%), rgba(255,255,255,0) 0); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); mask: radial-gradient(circle, transparent 62%, #000 63%); pointer-events: none; }
 :is(#boost, .half .boost).cool { filter: grayscale(0.7) brightness(0.9); }
 .home { position: absolute; top: calc(2vmin + var(--safe-t)); left: calc(2vmin + var(--safe-l)); width: 1.9em; height: 1.9em; font-size: clamp(16px, 3.4vmin, 28px); background: rgba(255,255,255,0.6); border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0.12em 0 rgba(0,0,0,0.12); }
@@ -282,6 +295,12 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
   #tabs { bottom: calc(clamp(34px, 9vmin, 86px) * 2.6 + clamp(54px, 11.25vmin, 112px) + 10vmin + var(--safe-b)); }
   #select .go { left: 50%; right: auto; transform: translateX(-50%); }
   #progress { left: 14vw; right: 14vw; top: calc(14vmin + var(--safe-t)); }
+  /* room for the scores, the title and the biggest buttons on a narrow phone */
+  #hud .hudR .musicBtn { display: none; }
+  #cupsBtn { width: 48px; height: 48px; padding: 0; border-radius: 50%; }
+  #worlds .title { font-size: clamp(18px, 5.6vw, 30px); padding: 0 64px; }
+  body[data-btn=big] #hud #honk { left: calc(3vmin + var(--safe-l)); bottom: calc(clamp(90px, 22vmin, 190px) + 7vmin + var(--safe-b)); }
+  body[data-btn=big] #hud #boost { right: calc(3vmin + var(--safe-r)); bottom: calc(clamp(90px, 22vmin, 190px) + 7vmin + var(--safe-b)); }
 }
 </style>
 </head>
@@ -393,6 +412,7 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
   <div id="skyRow">
     <div class="chips" id="timeChips" role="group" aria-label="Time of day"></div>
     <div class="chips" id="weatherChips" role="group" aria-label="Weather"></div>
+    <div class="chips"><button class="sillyBtn" id="sillyChip" title="Silly stuff" aria-label="Silly stuff">🤪</button></div>
   </div>
 </div>
 
@@ -424,8 +444,16 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
     <h2>Pit stop!</h2>
     <button class="btn" id="resumeBtn">▶ Keep going</button>
     <button class="btn pink" id="restartBtn">🔁 Start again</button>
+    <button class="btn purple sillyBtn">🤪 Silly stuff</button>
     <button class="btn blue optBtn">⚙️ Options</button>
     <button class="btn yellow" id="quitBtn">🚗 Cars</button>
+  </div>
+</div>
+
+<div id="silly" class="overlay" hidden>
+  <div class="panel">
+    <div class="head"><h2>🤪 Silly stuff!</h2><button class="btn mini" id="sillyClose">Done</button></div>
+    <div id="sillyGrid"></div>
   </div>
 </div>
 

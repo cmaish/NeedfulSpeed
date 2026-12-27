@@ -186,6 +186,7 @@ export class Sound {
     if (this.ctx) (kind === 'music' ? this.mus : this.sfx).gain.setTargetAtTime((kind === 'music' ? 0.22 : 0.8) * v, this.ctx.currentTime, 0.1);
   }
   setVoice(on) { this.voiceOn = on; }
+  setTone(k) { this.toneOf = { squeaky: [1.55, 1.12], bear: [0.3, 0.84] }[k] || [1, 1]; }
 
   // ---------------------------------------------------------------- primitives
   tone(o) {
@@ -336,6 +337,14 @@ export class Sound {
     this.noise({ dur: 0.7, f: 400, f2: 3500, q: 1.2, vol: 0.3, att: 0.03 });
     this.tone({ type: 'sawtooth', f: 180, f2: 900, dur: 0.45, rel: 0.2, vol: 0.12, filter: ['lowpass', 1500, 1] });
   }
+  // a very rude noise
+  toot() {
+    const f = 95 + Math.random() * 60, d = 0.45 + Math.random() * 0.35;
+    this.tone({ type: 'sawtooth', f: f * 1.25, f2: f * 0.7, dur: d, att: 0.02, rel: 0.08, vol: 0.34, vib: [31, 26], filter: ['lowpass', 620, 3] });
+    this.tone({ type: 'square', f: f * 0.63, f2: f * 0.36, dur: d, att: 0.02, rel: 0.08, vol: 0.13, vib: [27, 14], filter: ['lowpass', 420, 2] });
+    this.noise({ dur: d, f: 320, f2: 180, q: 0.9, vol: 0.16, att: 0.02 });
+  }
+  boing(vol = 1) { this.tone({ type: 'sine', f: 190, f2: 480, dur: 0.16, rel: 0.12, vol: 0.13 * vol, vib: [22, 34] }); }
   jump() { this.tone({ type: 'sine', f: 330, f2: 990, dur: 0.38, rel: 0.1, vol: 0.25 }); }
   land() {
     this.tone({ type: 'sine', f: 140, f2: 45, dur: 0.2, rel: 0.05, vol: 0.4 });
@@ -498,7 +507,7 @@ export class Sound {
       if (interrupt) ss.cancel();
       const u = new SpeechSynthesisUtterance(text);
       if (this.voice) u.voice = this.voice;
-      u.pitch = pitch; u.rate = rate; u.volume = 1;
+      const [tp, tr] = this.toneOf || [1, 1]; u.pitch = Math.min(2, Math.max(0.1, pitch * tp)); u.rate = rate * tr; u.volume = 1;
       ss.speak(u);
     } catch { /* speech not available */ }
   }

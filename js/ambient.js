@@ -112,7 +112,7 @@ export function beamTexture() {
     const t = y / H, u0 = (x / W - 0.5) * 2; let v = 0;
     for (const s of [-1, 1]) { const c = s * (0.16 + t * 0.12), w = 0.07 + t * 0.42; v += Math.exp(-(((u0 - c) / w) ** 2)); }
     v *= Math.min(1, t * 9) * Math.pow(1 - t, 1.25) * 0.75;
-    v *= Math.max(0, 1 - Math.pow(Math.abs(u0), 6));
+    v *= Math.pow(Math.max(0, 1 - u0 * u0), 1.6);
     const i = (y * W + x) * 4; d[i] = d[i + 1] = d[i + 2] = Math.min(255, v * 255); d[i + 3] = 255;
   }
   _beam = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); _beam.magFilter = _beam.minFilter = THREE.LinearFilter; _beam.needsUpdate = true;

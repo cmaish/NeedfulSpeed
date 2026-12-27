@@ -4,6 +4,7 @@ import { storage } from './util.js';
 export const DEFAULTS = {
   laps: 3, speed: 'zippy', help: 'lots', level: 'easy', rivals: 5, controls: 'buttons', camera: 'chase', gfx: 'auto',
   time: 'day', weather: 'clear', music: 3, sfx: 3, voice: true, calm: false, mirror: false, mode: 'race',
+  silly: [], gifts: 'some', btn: 'normal', tone: 'happy',
 };
 export const O = { ...DEFAULTS, ...storage.get('opts', { laps: storage.get('laps', 3), voice: storage.get('voice', true), music: storage.get('music', true) ? 3 : 0 }) };
 const subs = [];
@@ -18,6 +19,7 @@ export const SCHEMA = [
   { group: 'Driving', items: [
     { k: 'speed', label: 'Speed', opts: [['gentle', '🐢 Gentle'], ['zippy', '🚗 Zippy'], ['turbo', '🚀 Turbo']] },
     { k: 'help', label: 'Steering help', hint: 'Self-driving steers itself. Kids just nudge left and right.', opts: [['auto', '🤖 Self-driving'], ['lots', 'Lots'], ['some', 'Some'], ['off', 'None']] },
+    { k: 'btn', label: 'Button size', opts: [['small', 'Small'], ['normal', 'Medium'], ['big', 'Big']] },
     { k: 'controls', label: 'Steer with', opts: [['buttons', '◀ ▶ Buttons'], ['sides', '👆 Tap sides'], ['tilt', '📱 Tilt']], filter: (v) => v !== 'tilt' || tiltOK() },
     { k: 'camera', label: 'Camera', opts: [['chase', 'Behind'], ['far', 'Far'], ['bonnet', 'Bonnet'], ['sky', 'Sky']] },
   ] },
@@ -25,6 +27,7 @@ export const SCHEMA = [
     { k: 'laps', label: 'Laps', opts: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [0, '∞ Forever']] },
     { k: 'level', label: 'Other racers', opts: [['easy', '😊 Easy'], ['medium', '😎 Medium'], ['hard', '😈 Tricky']] },
     { k: 'rivals', label: 'How many rivals', opts: [[0, 'None'], [2, '2'], [5, '5'], [7, '7']] },
+    { k: 'gifts', label: 'Surprise boxes', hint: 'Balloons, turbos, star magnets and super big cars.', opts: [['off', 'None'], ['some', 'Some'], ['lots', 'Lots!']] },
     { k: 'mirror', label: 'Mirror tracks', opts: [[false, 'Off'], [true, 'On']] },
   ] },
   { group: 'Picture and sound', items: [
@@ -33,6 +36,7 @@ export const SCHEMA = [
     { k: 'music', label: 'Music', opts: [[0, 'Off'], [1, 'Quiet'], [2, 'Medium'], [3, 'Loud']] },
     { k: 'sfx', label: 'Sounds', opts: [[0, 'Off'], [1, 'Quiet'], [2, 'Medium'], [3, 'Loud']] },
     { k: 'voice', label: 'Talking', opts: [[true, 'On'], [false, 'Off']] },
+    { k: 'tone', label: 'Voice', opts: [['happy', '😊 Happy'], ['squeaky', '🐿️ Squeaky'], ['bear', '🐻 Big bear']] },
   ] },
 ];
 

@@ -156,7 +156,7 @@ export function setHat(model, id) {
     model.root.updateMatrixWorld(true);
     let y = 0;
     for (const [dx, dz] of [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) { ray.set(new THREE.Vector3(x + dx, 12, z + dz), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(model.body, true).find((k) => k.object.visible); if (h) y = Math.max(y, h.point.y); }
-    model._roof = y || model.height || 2;
+    model._roof = y ? y - model.tilt.position.y : model.height || 2;
     model.root.position.copy(keep.p); model.root.rotation.copy(keep.r); model.root.scale.copy(keep.s); model.body.position.y = keep.by; if (keep.par) keep.par.add(model.root);
   }
   const h = hatMakers[id]();

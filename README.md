@@ -56,6 +56,14 @@ Tap 🏆 on the world screen for a cup: three short races in a row against the s
 big shiny trophy at the end. There are six: Sunshine, Adventure, Sweet Dreams, Moonlight, Silly Shapes and a Mystery Cup that is
 different every time. Your best trophy stays on the card. Cups work with two players too.
 
+## Silly stuff (🤪)
+
+The 🤪 button on the worlds screen, and in the pit stop, opens a board of big switches. Turn on as many as you like
+and they work in every game:
+
+tiny cars · huge cars · pancakes · stretchy cars · monster wheels · giant eyes · moon jumps · boing boing ·
+toot toot (a very rude boost) · confetti horn · bubbles · disco (it gets dark, with mirror balls and coloured lights)
+
 ## Four games
 
 - 🏁 **Race** – first over the line, with a podium at the end.
@@ -98,9 +106,9 @@ Enter starts and Esc goes back.
 
 ### Options (⚙️)
 
-- **Driving:** speed (gentle, zippy, turbo), steering help from none up to self-driving, steer with buttons, taps or tilt, four cameras.
-- **Racing:** 1, 2, 3 or 5 laps or ∞ to just drive around, how good and how many the other racers are, mirrored tracks.
-- **Picture and sound:** graphics quality, calm mode (no shaking, flashing or blur), music, sounds and talking.
+- **Driving:** speed (gentle, zippy, turbo), steering help from none up to self-driving, steer with buttons, taps or tilt, button size, four cameras.
+- **Racing:** 1, 2, 3 or 5 laps or ∞ to just drive around, how good and how many the other racers are, how many surprise boxes, mirrored tracks.
+- **Picture and sound:** graphics quality, calm mode (no shaking, flashing or blur), music, sounds, talking and the kind of voice (happy, squeaky or big bear).
 
 ## Running it
 
@@ -146,6 +154,7 @@ js/props.js         stars, gift boxes, block towers, beach balls, balloon arches
 js/vehicles.js, js/vehicles2.js the sixteen vehicles, faces, decals and animation
 js/rears.js         what you see from behind: windows, waving friends, bumpers and stickers
 js/garage.js        paint, finishes, hats, boost trails and the workshop
+js/silly.js         silly switches, disco lights
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails
 js/audio.js         synthesised sound, music and speech

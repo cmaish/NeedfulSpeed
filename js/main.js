@@ -19,6 +19,7 @@ import { O, onOption, setOption, renderOptions, syncOptions } from './options.js
 import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } from './garage.js';
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
+import { silly, readSilly, sillyLook, buildSilly, syncSilly, Disco } from './silly.js';
 import { CUPS, CupRun, trophies, TROPHY, buildTrophy } from './cups.js';
 
 const THEMES = ['meadow', 'beach', 'city', 'dino', 'candy', 'canyon', 'toys', 'sea', 'clouds', 'snow', 'spooky', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES, ...THEMES3].find((t) => t.id === id));
@@ -68,7 +69,7 @@ function dress(def) {
   setHat(getModel(def), l.h || '');
 }
 const models = new Map();
-const getModel = (def) => { if (!models.has(def.id)) models.set(def.id, buildVehicle(def)); return models.get(def.id); };
+const getModel = (def) => { if (!models.has(def.id)) { const m = buildVehicle(def); models.set(def.id, m); sillyLook(m); } return models.get(def.id); };
 
 const state = { mode: 'loading', countT: 0, finishT: 0, raceT: 0 };
 let racers = [], finishCount = 0;
@@ -156,7 +157,7 @@ const backOff = () => lerp(1.25, 1, smoothstep(0.55, 1.05, viewAspect()));
 // a cup in progress, or nothing
 let cup = null;
 async function loadWorld(i, withScreen = true) {
-  const theme = THEMES[i], sky = { time: cup?.round.time || O.time, weather: O.weather };
+  const theme = THEMES[i], sky = { time: silly.disco ? 'night' : cup?.round.time || O.time, weather: O.weather };
   worldIdx = i; storage.set('worldId', theme.id);
   const course = COURSES[courseIdx];
   const key = `${theme.id}|${courseTag(course)}|${sky.time}|${sky.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
@@ -166,7 +167,7 @@ async function loadWorld(i, withScreen = true) {
     setLoad(40, `Off to ${theme.name}! ${theme.emoji}`);
     await nextFrame(); await nextFrame();
   }
-  clearRacers();
+  clearRacers(); endDisco();
   if (world) world.dispose();
   scene.environment?.dispose();
   world = buildWorld(renderer, scene, theme, tier, { ...O, ...sky, points: course.id === 'home' ? null : coursePoints(course, theme) });
@@ -260,7 +261,7 @@ class Racer {
     // power-up scaling and spin-outs
     this.giantT = Math.max(0, this.giantT - dt);
     this.scale = damp(this.scale, this.giantT > 0 ? 1.75 : 1, 6, dt);
-    this.radius = REACH * this.scale;
+    this.radius = REACH * this.scale * Math.max(1, silly.big);
     if (this.spinV > 0) { this.spin += this.spinV * dt; this.spinV = Math.max(0, this.spinV - dt * 14); }
     else this.spin = dampAngle(this.spin, 0, 8, dt);
     if (ctl.frozen) { this.speed = 0; this.sync(dt); return; }
@@ -309,7 +310,7 @@ class Racer {
     this.x += fx_ * step; this.z += fz_ * step;
     const rx = -Math.cos(proj.ang), rz = Math.sin(proj.ang);
     const latN = this.lat + (fx_ * rx + fz_ * rz) * step;
-    const wall = WALL - (this.scale - 1) * 1.2;
+    const wall = WALL - (this.scale * silly.size[0] - 1) * 1.2;
     if (Math.abs(latN) > wall) {
       const over = latN - Math.sign(latN) * wall;
       this.x -= rx * over; this.z -= rz * over;
@@ -346,7 +347,11 @@ class Racer {
         } else this.y = ground;
       }
       if (this.airborne) {
-        this.vy -= (world.theme.gravity || GRAV) * dt; this.y += this.vy * dt;
+        const g = world.theme.gravity || GRAV;
+        this.vy -= (silly.moon ? Math.max(8.5, g * 0.42) : g) * dt; this.y += this.vy * dt;
+        // big floaty jumps still have to fit under a tunnel roof
+        this.duck = damp(this.duck || 0, track.inTunnel(this.s, 16) && !world.theme.tunnelStyle.rings ? 1 : 0, 4, dt);
+        if (this.duck > 0.02) { const top = ground + lerp(12, 2.2, this.duck); if (this.y > top) { this.y = top; this.vy = Math.min(this.vy, 0); } }
         if (this.y <= ground && this.vy < 0) {
           this.y = ground; this.airborne = false;
           if (this.vy < -7) {
@@ -388,9 +393,11 @@ class Racer {
       if (this.honkAI < 0) {
         this.honkAI = rnd(6, 16);
         this.honk = 1; this.hop(3.5);
+        if (silly.confetti && near(this, 40)) fx.confettiPop(this.x, this.y + 2, this.z, 24);
         if (near(this, 30)) sound.horn(this.def.horn, 0.3);
       }
     }
+    if (silly.boing && !this.airborne && !this.flying && this.speed > 4 && (this.boingT = (this.boingT ?? rnd(0, 0.6)) - dt) < 0) { this.boingT = rnd(0.28, 0.4); this.hop(silly.moon ? 4.2 : 6.4); this.model.kick(1.6); if (this.isPlayer) sound.boing(); }
     this.sync(dt);
     this.emit(dt);
   }
@@ -399,7 +406,7 @@ class Racer {
     const m = this.model;
     m.root.position.set(this.x, this.y, this.z);
     m.root.rotation.set(0, this.heading + this.spin, 0);
-    m.root.scale.setScalar(this.scale);
+    const z = silly.size; m.root.scale.set(this.scale * z[0], this.scale * z[1], this.scale * z[2]);
     m.tilt.rotation.x = this.pitch;
     m.update(dt, T, { speed: this.speed, steer: this.steerVis, boost: this.boostT > 0, honk: Math.max(this.honk, this.flying ? 0.6 : 0), look: this.steerVis });
     if (m._balloons && m._balloons.visible) {
@@ -412,7 +419,7 @@ class Racer {
     const op = 0.55 * clamp(1 - lift / 9, 0.15, 1);
     this.blob.position.set(this.x, this.groundY + 0.06, this.z);
     this.blob.rotation.y = this.heading + this.spin;
-    this.blob.scale.setScalar(this.scale * (1 + lift * 0.04));
+    this.blob.scale.setScalar(this.scale * silly.size[0] * (1 + lift * 0.04));
     this.blob.material.opacity = op;
     if (this.beam) this.updateBeam(dt, lift);
   }
@@ -448,17 +455,17 @@ class Racer {
       return { x: px, y: py, z: pz };
     };
     this.cars.forEach((c, i) => {
-      const D = (4.75 + i * 4.4) * this.scale;
+      const D = (4.75 + i * 4.4) * this.scale * silly.size[2];
       const f = at(D - 1.3 * this.scale), r = at(D + 1.3 * this.scale);
       c.root.position.set((f.x + r.x) / 2, (f.y + r.y) / 2, (f.z + r.z) / 2);
       c.root.rotation.set(0, Math.atan2(f.x - r.x, f.z - r.z), 0);
-      c.root.scale.setScalar(this.scale);
+      c.root.scale.set(this.scale * silly.size[0], this.scale * silly.size[1], this.scale * silly.size[2]);
       c.tilt.rotation.x = -Math.atan2(f.y - r.y, Math.hypot(f.x - r.x, f.z - r.z));
       c.update(dt, T, { speed: this.speed, steer: 0, boost: false, honk: 0 });
       const b = this.carBlobs[i];
       b.position.set(c.root.position.x, c.root.position.y + 0.06, c.root.position.z);
       b.rotation.y = c.root.rotation.y;
-      b.scale.setScalar(this.scale);
+      b.scale.setScalar(this.scale * silly.size[0]);
       b.material.opacity = this.flying ? 0.2 : 0.5;
     });
   }
@@ -486,6 +493,7 @@ class Racer {
         fx.puff(tmpV.x, tmpV.y, tmpV.z, '#d8d8de', 0.35, 0.8);
       }
     }
+    if (silly.bubbles && Math.random() < dt * (this.isPlayer ? 9 : 3)) props.wash.spawn(this.x - Math.sin(this.heading) * 2, this.y + 1.2, this.z - Math.cos(this.heading) * 2, 1, 0.8, 1.6, Math.sin(this.heading) * this.speed * 0.6, Math.cos(this.heading) * this.speed * 0.6);
     this.puffT -= dt;
     if (this.puffT > 0) return;
     const boosting = this.boostT > 0;
@@ -502,6 +510,7 @@ class Racer {
     if (boosting) {
       for (const f of m.flames) {
         tmpV.copy(f.position); tmpV.z -= 0.6; m.body.localToWorld(tmpV);
+        if (silly.toot) { fx.puff(tmpV.x, tmpV.y + 0.3, tmpV.z, pickOne(['#7cc62c', '#9ade34', '#5fb52a']), 0.95 * this.scale, 2.2, Math.sin(this.heading) * this.speed * 0.62, Math.cos(this.heading) * this.speed * 0.62); continue; }
         fx.burst(tmpV.x, tmpV.y, tmpV.z, this.isPlayer ? 3 : 2, 3, this.isPlayer ? trailDef().spark : ['#ffd23f', '#ff7a1c', '#ffffff'], this.isPlayer ? 0.22 : 0.16, this.isPlayer ? 0.7 : 0.4);
       }
     }
@@ -565,7 +574,7 @@ function setupRace(defs = []) {
     racers.push(r);
   });
   finishCount = 0; state.timeLeft = M.time || 0; state.lastTick = 99;
-  props.stars.reset(); props.gifts.reset(); props.blocks.reset(); props.balls.reset(); props.gates.reset(); props.wash.reset();
+  props.stars.reset(); props.gifts.reset(); props.gifts.amount(O.gifts); props.blocks.reset(); props.balls.reset(); props.gates.reset(); props.wash.reset();
   fx.clear(); skids.clear();
   world.startLights.set(0);
   for (const r of players) {
@@ -997,8 +1006,9 @@ function crowding(r, dist, fx_, fz_) {
 
 function chaseCam(dt, r, k = 0) {
   const far = O.camera === 'far' && r.isPlayer ? 1.45 : 1;
-  let dist = far * (r.def.camDist || 9.8) * backOff() * (0.55 + 0.45 * r.scale);
-  let h = (far > 1 ? 1.3 : 1) * (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.6 + 0.4 * r.scale);
+  const big = r.scale * silly.big;
+  let dist = far * (r.def.camDist || 9.8) * backOff() * (0.5 + 0.5 * big);
+  let h = (far > 1 ? 1.3 : 1) * (r.def.id === 'stompy' ? 5.2 : 4.4) * (0.55 + 0.45 * r.scale * lerp(silly.big, silly.size[1], 0.6));
   cam.heading = dampAngle(cam.heading, r.heading, 4.5, dt);
   const fx_ = Math.sin(cam.heading), fz_ = Math.cos(cam.heading);
   const block = crowding(r, dist, fx_, fz_);
@@ -1618,6 +1628,7 @@ function startRace() {
   const defs = playerCount > 1 ? picks.map((i) => VEHICLES[i]) : [VEHICLES[picks[0]]];
   closeOverlays();
   resetShowroom();
+  startDisco();
   trails[0].setColors(trailDef().cols); trails[1].setColors((trailId === 'ocean' ? TRAILS[0] : TRAILS.find((t) => t.id === 'ocean') || TRAILS[1]).cols);
   for (const t of trails) t.pts.length = 0;
   for (const i of inputs) { i.touch.clear(); i.btnL = i.btnR = false; }
@@ -1632,6 +1643,11 @@ function startRace() {
   world.crowd.setExcite(0.8);
   keepAwake();
 }
+
+// disco lights come and go with the switch
+let disco = null;
+function endDisco() { if (disco) { disco.dispose(); disco = null; } }
+function startDisco() { if (!silly.disco) endDisco(); else if (!disco) disco = new Disco(world); }
 
 function updateCountdown(dt) {
   state.countT += dt;
@@ -1667,6 +1683,7 @@ function playerHonk(pn = 0) {
   if (!p || p.honkCD > 0) return;
   p.honkCD = 0.7; p.honk = 1;
   sound.horn(p.def.horn);
+  if (silly.confetti) fx.confettiPop(p.x, p.y + 2 * p.scale, p.z, 70);
   p.hop(5.2);
   p.model.kick(2);
   fx.burst(p.x, p.y + 3 * p.scale, p.z, 8, 4, ['#ffffff', '#ffe14d', '#ff9ad5'], 0.18);
@@ -1684,7 +1701,8 @@ function playerBoost(pn = 0) {
   const p = players[typeof pn === 'number' ? pn : 0];
   if (!p || p.boostCD > 0 || state.mode !== 'race' || p.finished) return;
   p.boostT = Math.max(p.boostT, 2.3); p.boostCD = BOOST_COOLDOWN;
-  sound.boost(); toast('BOOST!', p); camShake(0.3, p);
+  if (silly.toot) sound.toot(); else sound.boost();
+  toast(silly.toot ? 'TOOT!' : 'BOOST!', p); camShake(0.3, p);
   p.model.kick(1.5);
 }
 
@@ -1755,6 +1773,7 @@ function bindInput() {
       else if (state.mode === 'podium') $(cup && !cup.done ? 'roundBtn' : 'againBtn').click();
       else if (state.mode === 'draw' && !$('drawGo').hidden) raceDrawing();
     }
+    if (k === 'escape' && !$('silly').hidden) { closeSilly(); return; }
     if (k === 'escape' && !$('options').hidden) { closeOptions(); return; }
     if (k === 'escape' && state.mode === 'race') { setPitStop(!pitStop); return; }
     if (k === 'c' && state.mode === 'race') $('camBtn').click();
@@ -1793,6 +1812,9 @@ function bindInput() {
   $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
   $('worldsBtn').addEventListener('click', () => { sound.pop(); const c = cup?.done; goSelect(); if (c) goCups(); else goWorlds(); });
   document.querySelectorAll('.musicBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); setOption('music', O.music ? 0 : storage.get('lastMusic', 3)); sound.pop(); }));
+  document.querySelectorAll('.sillyBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); sound.pop(); openSilly(); }));
+  $('sillyClose').addEventListener('click', () => { sound.pop(); closeSilly(); });
+  $('silly').addEventListener('click', (e) => { if (e.target === $('silly')) closeSilly(); });
   document.querySelectorAll('.optBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); sound.pop(); openOptions(); }));
   $('optClose').addEventListener('click', () => { sound.pop(); closeOptions(); });
   $('options').addEventListener('click', (e) => { if (e.target === $('options')) closeOptions(); });
@@ -1832,6 +1854,7 @@ function bindInput() {
 function syncToggles() {
   document.querySelectorAll('.musicBtn').forEach((b) => { b.style.opacity = O.music ? '1' : '0.45'; });
   document.body.classList.toggle('sides', O.controls !== 'buttons');
+  document.querySelectorAll('.sillyBtn').forEach((b) => { b.classList.toggle('sel', silly.any); b.setAttribute('aria-pressed', silly.any); });
 }
 
 // ---------------------------------------------------------------- options and the pit stop menu
@@ -1841,7 +1864,9 @@ function setPitStop(on) {
   sound.engine(0, false, false);
   if (on) { for (const i of inputs) { i.touch.clear(); i.btnL = i.btnR = false; } sound.say('Pit stop!'); }
 }
-function closeOverlays() { pitStop = false; $('pause').hidden = true; $('options').hidden = true; }
+function closeOverlays() { pitStop = false; $('pause').hidden = $('options').hidden = $('silly').hidden = true; }
+function openSilly() { syncSilly($('sillyGrid')); $('silly').hidden = false; sound.say('Silly stuff!'); }
+function closeSilly() { $('silly').hidden = true; }
 function openOptions() { syncOptions($('optBody')); $('options').hidden = false; $('optBody').scrollTop = 0; }
 function closeOptions() { $('options').hidden = true; }
 const VOL = [0, 0.3, 0.6, 1];
@@ -1852,13 +1877,17 @@ function applyOption(k, v) {
   if (k === 'music') { if (v) storage.set('lastMusic', v); sound.setVolume('music', VOL[v]); }
   if (k === 'sfx') sound.setVolume('sfx', VOL[v]);
   if (k === 'voice') sound.setVoice(v);
+  if (k === 'tone') { sound.setTone(v); sound.say('Hello! This is my voice!'); }
+  if (k === 'btn') document.body.dataset.btn = v;
+  if (k === 'gifts') props?.gifts.amount(v);
+  if (k === 'silly') { readSilly(); for (const m of models.values()) sillyLook(m); if (players.length) startDisco(); }
   if (k === 'camera' && state.mode === 'race') toast({ chase: 'BEHIND', far: 'FAR AWAY', bonnet: 'DRIVER', sky: 'SKY HIGH' }[v]);
   if (k === 'controls') askTilt();
   syncToggles();
 }
 onOption(applyOption);
 for (const k of ['music', 'sfx']) sound.setVolume(k, VOL[O[k]] ?? 1);
-sound.setVoice(O.voice);
+sound.setVoice(O.voice); sound.setTone(O.tone); document.body.dataset.btn = O.btn;
 
 // tilt steering: how far the device is turned like a steering wheel
 let tiltOn = false;
@@ -1938,7 +1967,7 @@ function frame(now) {
 }
 
 function render() {
-  const indoors = state.mode === 'draw' || state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses' || state.mode === 'podium';
+  const indoors = state.mode === 'draw' || state.mode === 'select' || state.mode === 'worlds' || state.mode === 'cups' || state.mode === 'courses' || state.mode === 'podium';
   if (state.mode === 'loading') return;
   const atm = indoors ? show.atm : world.atm;
   if (post.atm !== atm) { post.atm = atm; post.setLook(atm); }
@@ -1966,7 +1995,7 @@ function aimLamp(r) {
 
 function update(dt) {
   if (state.mode === 'draw') { pad.update(dt); return; }
-  if (state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses') { updateShowroom(dt); return; }
+  if (state.mode === 'select' || state.mode === 'worlds' || state.mode === 'cups' || state.mode === 'courses') { updateShowroom(dt); return; }
   if (state.mode === 'podium') { updatePodium(dt); return; }
   if (state.mode === 'loading') return;
 
@@ -1988,6 +2017,7 @@ function update(dt) {
     if (state.raceT > 3.5 && state.raceT - dt <= 3.5) world.startLights.set(0);
   }
   updateProps(dt);
+  if (disco) disco.update(T, (player || racers[0] || { s: 0 }).s, sound.tune?.bpm);
   fx.update(dt, camera.position);
 
   if (ghost) ghost.update(dt, T, state.mode === 'countdown' ? 0 : state.raceT);
@@ -2068,6 +2098,7 @@ async function boot() {
   buildTabs();
   buildModeChips();
   renderOptions($('optBody'), () => sound.pop());
+  buildSilly($('sillyGrid'), (s, on) => { sound.init(); if (on) { if (s.id === 'toot') sound.toot(); else if (s.id === 'boing') sound.boing(2); else sound.powerUp(); sound.say(s.name + '!'); } else sound.pop(); });
   setLoad(88, 'Warming up engines…');
   await nextFrame();
   bindInput();

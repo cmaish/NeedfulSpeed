@@ -139,14 +139,17 @@ export class Gifts {
     for (const m of [this.box, this.ribbon]) { m.castShadow = true; m.frustumCulled = false; world.group.add(m); }
   }
   reset() { for (const b of this.boxes) { b.alive = true; b.t = 1; } }
+  // none, some or lots
+  amount(k) { this.lots = k === 'lots'; this.off = k === 'off'; this.box.visible = this.ribbon.visible = !this.off; }
   update(dt, t, racers, onHit) {
+    if (this.off) return;
     this.boxes.forEach((b, i) => {
       if (!b.alive) { b.respawn -= dt; if (b.respawn <= 0) { b.alive = true; b.t = 0; } }
       else b.t = Math.min(1, b.t + dt * 2);
       if (b.alive) for (const r of racers) {
         if (r.flyT > 0 || Math.abs(this.track.sDelta(r.s, b.s)) > 4) continue;
         if ((r.x - b.x) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.9) ** 2 && Math.abs(r.y + 1 - b.y) < 3) {
-          b.alive = false; b.respawn = 5; onHit(r, b);
+          b.alive = false; b.respawn = this.lots ? 1.2 : 5; onHit(r, b);
           break;
         }
       }
@@ -408,6 +411,24 @@ export class BalloonGates {
 }
 
 // ------------------------------------------------------------------ bubble car wash
+// see-through soap bubbles: clear in the middle, a rainbow rim and two little window glints
+function bubbleMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `varying vec3 vN, vV; varying float vS, vD;
+      void main() { vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0), p = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vN = normalize(p.xyz - c.xyz); vV = normalize(-p.xyz); vS = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z; vD = -c.z; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `varying vec3 vN, vV; varying float vS, vD;
+      void main() { vec3 n = normalize(vN); float f = 1.0 - max(dot(n, normalize(vV)), 0.0), rim = pow(f, 2.6);
+        vec3 film = 0.5 + 0.5 * cos(6.2832 * (f * 1.5 + n.y * 0.35 + vS * 0.13 + vec3(0.0, 0.33, 0.67)));
+        float g = smoothstep(0.93, 0.975, dot(n, normalize(vec3(-0.5, 0.62, 0.6)))) + 0.5 * smoothstep(0.965, 0.99, dot(n, normalize(vec3(0.5, -0.5, 0.7))));
+        float near = smoothstep(2.0, 6.0, vD);
+        gl_FragColor = vec4(mix(vec3(0.85, 0.95, 1.0), film, 0.62) * (0.75 + rim * 0.6) + g * 1.3, (0.05 + rim * 0.75 + g * 0.8) * near);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 export class CarWash {
   constructor(world, slots) {
     this.track = world.track;
@@ -463,10 +484,7 @@ export class CarWash {
     // shared pool of rainbow-sheen bubbles
     this.max = 220;
     this.bubbles = [];
-    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshPhysicalMaterial({
-      color: '#ffffff', roughness: 0, metalness: 0, transparent: true, opacity: 0.5, iridescence: 1, iridescenceIOR: 1.3, emissive: '#bfe9ff', emissiveIntensity: 0.15,
-      envMapIntensity: 2.2, depthWrite: false,
-    }), this.max);
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), bubbleMaterial(), this.max);
     this.mesh.count = 0; this.mesh.frustumCulled = false;
     g.add(this.mesh);
     this.drip = 0;

@@ -230,7 +230,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   scene.background = atm.mid.clone();
   scene.environment = makeEnvironment(renderer, atm, theme.envGround, !!theme.space);
   scene.environmentIntensity = atm.env;
-  add(new THREE.HemisphereLight(atm.hemiSky, atm.hemiGround, atm.hemiInt));
+  const hemi = add(new THREE.HemisphereLight(atm.hemiSky, atm.hemiGround, atm.hemiInt));
   const sun = new THREE.DirectionalLight(atm.light, atm.lightInt);
   const SUN_DIR = atm.sunDir;
   sun.position.copy(SUN_DIR).multiplyScalar(140);
@@ -1002,6 +1002,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
 
   const camDir = new THREE.Vector3();
   return {
+    lights: { sun, hemi },
     group, track, heightAt, trackDist, groundAt, startLights, sun, sky, crowd, lake, theme, atm, night, WATER_Y, grid,
     // things that follow the camera; called once per view in split screen
     view(camera, focus) {
