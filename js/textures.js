@@ -31,9 +31,9 @@ function speckle(ctx, w, h, n, colors, rmin, rmax, seed = 7) {
 
 // Road surface. u = across the road, v = along it (repeats).
 export function roadTexture(o = {}) {
-  const base = o.base || '#565e70';
-  const fine = o.fine || ['#535a6b', '#5b6375', '#51586a', '#5f6779'];
-  const coarse = o.coarse || ['#6b7386', '#4b5163'];
+  const base = o.base || '#64676e';
+  const fine = o.fine || ['#5f6269', '#6a6d75', '#5b5e65', '#70737b'];
+  const coarse = o.coarse || ['#7d8089', '#53565d'];
   const [c, g] = canvas(512, 1024);
   g.fillStyle = base;
   g.fillRect(0, 0, 512, 1024);

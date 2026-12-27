@@ -76,7 +76,8 @@ export function roundedBox(w, h, d, r = 0.1, k = 0) {
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
     const m = 2 * k + 1;
     const g = new THREE.BoxGeometry(1, 1, 1, m, m, m);
-    const p = g.attributes.position, n = g.attributes.normal;
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    const faces = p.count / 6;
     const half = [w / 2, h / 2, d / 2];
     const b = 1 / m;
     const v = [0, 0, 0], inner = [0, 0, 0];
@@ -96,6 +97,9 @@ export function roundedBox(w, h, d, r = 0.1, k = 0) {
       dx /= len; dy /= len; dz /= len;
       p.setXYZ(i, inner[0] + dx * r, inner[1] + dy * r, inner[2] + dz * r);
       n.setXYZ(i, dx, dy, dz);
+      // flat, undistorted texture on each side (faces come in the order +x -x +y -y +z -z)
+      const f = Math.floor(i / faces), X = p.getX(i) / w + 0.5, Y = p.getY(i) / h + 0.5, Z = p.getZ(i) / d + 0.5;
+      uv.setXY(i, [1 - Z, Z, X, X, X, 1 - X][f], [Y, Y, 1 - Z, Z, Y, Y][f]);
     }
     g.computeBoundingSphere();
     return g;

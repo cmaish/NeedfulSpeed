@@ -1,22 +1,15 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v3';
+const VERSION = 'needful-speed-v4';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.module.min.js',
-  './vendor/addons/postprocessing/EffectComposer.js',
-  './vendor/addons/postprocessing/Pass.js',
-  './vendor/addons/postprocessing/RenderPass.js',
-  './vendor/addons/postprocessing/ShaderPass.js',
-  './vendor/addons/postprocessing/MaskPass.js',
-  './vendor/addons/postprocessing/UnrealBloomPass.js',
-  './vendor/addons/postprocessing/OutputPass.js',
-  './vendor/addons/shaders/CopyShader.js',
-  './vendor/addons/shaders/LuminosityHighPassShader.js',
-  './vendor/addons/shaders/OutputShader.js',
   './js/main.js',
   './js/world.js',
+  './js/gfx.js',
+  './js/nature.js',
+  './js/ambient.js',
   './js/themes.js',
   './js/props.js',
   './js/post.js',

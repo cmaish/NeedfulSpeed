@@ -1,12 +1,14 @@
 // Needful Speed — game flow, driving, AI, power-ups, cameras, UI.
 import * as THREE from 'three';
-import { buildWorld, HALF_W, makeEnvironment, makeSky } from './world.js';
+import { buildWorld, HALF_W } from './world.js';
+import { TIERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
 import { THEMES } from './themes.js';
 import { Stars, Gifts, Blocks, Balls, BalloonGates, CarWash, propSlots } from './props.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { makeFx, RainbowTrail, Skids } from './particles.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
+import { beamTexture } from './ambient.js';
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 
@@ -31,9 +33,13 @@ const POWERS = {
 let renderer, post, scene, camera, world, track, props, fx, trail, skids, blobTex;
 const sound = new Sound();
 const mobile = isTouch() && Math.min(screen.width, screen.height) < 900;
-const quality = { shadowSize: mobile ? 1024 : 2048, low: mobile };
-let pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2);
-let fxOn = storage.get('fx', true);
+// graphics quality: 'auto' picks a tier and steps down if frames get slow
+let gfxPick = params.get('q') || storage.get('gfx', 'auto');
+let tier = TIERS[gfxPick] || TIERS[mobile ? 'medium' : 'high'];
+let pixelRatio = Math.min(window.devicePixelRatio || 1, tier.pr);
+const opts = { time: storage.get('time', 'day'), weather: storage.get('weather', 'clear') };
+if (params.get('time')) opts.time = params.get('time');
+if (params.get('weather')) opts.weather = params.get('weather');
 const models = new Map();
 const getModel = (def) => { if (!models.has(def.id)) models.set(def.id, buildVehicle(def)); return models.get(def.id); };
 
@@ -42,7 +48,7 @@ let racers = [], player = null, finishCount = 0, starCount = 0, boostCD = 0, pow
 let laps = storage.get('laps', 3);
 let selIdx = clamp(storage.get('car', 0), 0, VEHICLES.length - 1);
 let worldIdx = clamp(storage.get('world', 0), 0, THEMES.length - 1);
-let loadedTheme = null;
+let loadedTheme = null, headlamp = null;
 let T = 0, last = performance.now(), paused = false;
 const tmpP = {}, proj = {};
 const tmpV = new THREE.Vector3();
@@ -55,7 +61,7 @@ function setLoad(pct, msg) {
 
 function initRenderer() {
   const canvas = $('game');
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !tier.post, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -63,7 +69,7 @@ function initRenderer() {
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  post = new Post(renderer, { samples: mobile ? 2 : 4, enabled: fxOn });
+  post = new Post(renderer, tier);
   post.setSize(innerWidth, innerHeight, pixelRatio);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 4000);
@@ -78,13 +84,32 @@ function onResize() {
   post.setSize(w, h, pixelRatio);
   for (const c of [camera, show.cam]) { if (!c) continue; c.aspect = w / h; c.updateProjectionMatrix(); }
 }
+// pick a graphics quality ('auto' starts from a guess); scenery changes next time a world loads
+function setGraphics(name) {
+  gfxPick = name; storage.set('gfx', name);
+  applyTier(TIERS[name] || TIERS[mobile ? 'medium' : 'high']);
+}
+function applyTier(t) {
+  tier = t;
+  pixelRatio = Math.min(window.devicePixelRatio || 1, t.pr);
+  post.setTier(t);
+  onResize();
+}
+// frames too slow: shed the most expensive extras first
+function stepDown() {
+  if (post.aoOn || post.raysOn) { applyTier({ ...tier, ao: false, rays: false, samples: Math.min(2, tier.samples) }); return; }
+  if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); onResize(); return; }
+  if (post.enabled) { applyTier({ ...TIERS.low, pr: pixelRatio }); return; }
+  if (pixelRatio > 0.7) { pixelRatio -= 0.15; onResize(); }
+}
 const baseFov = () => (innerWidth / innerHeight < 1 ? 78 : 60);
 
 // ---------------------------------------------------------------- worlds
 async function loadWorld(i, withScreen = true) {
   const theme = THEMES[i];
   worldIdx = i; storage.set('world', i);
-  if (loadedTheme === theme) return;
+  const key = `${theme.id}|${opts.time}|${opts.weather}|${tier.name}`;
+  if (loadedTheme === key) return;
   if (withScreen) {
     showScreen('loading');
     setLoad(40, `Off to ${theme.name}! ${theme.emoji}`);
@@ -93,9 +118,11 @@ async function loadWorld(i, withScreen = true) {
   clearRacers();
   if (world) world.dispose();
   scene.environment?.dispose();
-  scene.environment = makeEnvironment(renderer, theme);
-  scene.environmentIntensity = 0.85;
-  world = buildWorld(renderer, scene, theme, quality);
+  world = buildWorld(renderer, scene, theme, tier, opts);
+  post.setLook(world.atm);
+  // a real light for the player's headlamps, only where it is dark
+  if (headlamp) { scene.remove(headlamp, headlamp.target); headlamp.dispose(); headlamp = null; }
+  if (world.night && !theme.space) { headlamp = new THREE.SpotLight('#ffe8c0', 0, 70, 0.62, 0.7, 1.1); scene.add(headlamp, headlamp.target); }
   track = world.track;
   const slots = propSlots(track);
   const of = (k) => slots.filter((s) => s.kind === k);
@@ -105,7 +132,7 @@ async function loadWorld(i, withScreen = true) {
   };
   sound.setTune(theme.id);
   skids.clear(); fx.clear();
-  loadedTheme = theme;
+  loadedTheme = key;
   warmup(scene, camera);
   if (withScreen) { setLoad(90, `Off to ${theme.name}! ${theme.emoji}`); await nextFrame(); }
 }
@@ -113,12 +140,13 @@ async function loadWorld(i, withScreen = true) {
 // compile shaders up front, for the HDR target the post-processing renders into
 function warmup(sc, cm) {
   try {
-    if (post.enabled) renderer.setRenderTarget(post.composer.renderTarget1);
+    if (post.enabled) renderer.setRenderTarget(post.rt);
     renderer.compile(sc, cm);
   } catch { /* ignore */ }
   renderer.setRenderTarget(null);
 }
 
+const BEAM_ROWS = 7, BEAM_LEN = 17;
 // ---------------------------------------------------------------- racer
 class Racer {
   constructor(def, isPlayer) {
@@ -142,11 +170,19 @@ class Racer {
     };
     this.blob = mk(3.2, def.len + 1.0);
     this.carBlobs = this.cars.map(() => mk(3.0, 4.6));
+    // headlight beams that lie on the road, after dark and in tunnels
+    if (!world.theme.space) {
+      const g = this.beamGeo = new THREE.PlaneGeometry(1, 1, 1, BEAM_ROWS);
+      g.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      this.beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: beamTexture(), color: '#000', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide }));
+      this.beam.frustumCulled = false; this.beam.renderOrder = 2; this.beamK = 0;
+      scene.add(this.beam);
+    }
   }
   dispose() {
     scene.remove(this.model.root);
     for (const c of this.cars) scene.remove(c.root);
-    for (const b of [this.blob, ...this.carBlobs]) { scene.remove(b); b.geometry.dispose(); b.material.dispose(); }
+    for (const b of [this.blob, ...this.carBlobs, ...(this.beam ? [this.beam] : [])]) { scene.remove(b); b.geometry.dispose(); b.material.dispose(); }
   }
   place(s, lat) {
     const p = track.pointAt(s, lat, {});
@@ -322,6 +358,22 @@ class Racer {
     this.blob.rotation.y = this.heading + this.spin;
     this.blob.scale.setScalar(this.scale * (1 + lift * 0.04));
     this.blob.material.opacity = op;
+    if (this.beam) this.updateBeam(dt, lift);
+  }
+
+  updateBeam(dt, lift) {
+    const want = world.night ? 1 : track.inTunnel(this.s, 0) ? 0.95 : 0;
+    this.beamK = damp(this.beamK, want, 5, dt || 1);
+    const k = this.beamK * clamp(1 - lift / 7, 0, 1);
+    this.beam.visible = k > 0.02;
+    if (!this.beam.visible) return;
+    this.beam.material.color.set('#ffe9bd').multiplyScalar(k * (this.isPlayer && world.night ? 0.5 : 0.75));
+    const p = this.beamGeo.attributes.position, h = this.heading + this.spin, fx_ = Math.sin(h), fz_ = Math.cos(h), nose = this.def.len * 0.42 * this.scale;
+    for (let r = 0; r <= BEAM_ROWS; r++) {
+      const d = nose + (1 - r / BEAM_ROWS) * BEAM_LEN, y = track.heightAtS(this.s + d) + track.rampHeight(track.wrapS(this.s + d)) + 0.09;
+      for (let e = 0; e < 2; e++) { const w = (e ? 1 : -1) * 5.6 * this.scale; p.setXYZ(r * 2 + e, this.x + fx_ * d - fz_ * w, y, this.z + fz_ * d + fx_ * w); }
+    }
+    p.needsUpdate = true;
   }
 
   placeCarriages(dt) {
@@ -769,11 +821,13 @@ function orbitCam(dt, r) {
 const show = { scene: null, cam: null, slot: null, table: null, model: null, popT: 1, hopY: 0, hopV: 0, bulbs: null, podium: null, winners: [] };
 function buildShowroom() {
   const s = new THREE.Scene();
-  s.add(makeSky(300, { top: '#5ab4ff', mid: '#c4e9ff', bottom: '#ffe8a8', sun: '#fff1c4' }));
-  s.environment = makeEnvironment(renderer, THEMES[0]);
-  s.environmentIntensity = 0.8;
-  s.add(new THREE.HemisphereLight('#ffffff', '#ffcf9a', 1.1));
-  const key = new THREE.DirectionalLight('#fff3df', 2.6);
+  const atm = show.atm = atmosphere(THEMES[0]);
+  atm.grade = { ...atm.grade, vig: 0.42 };
+  s.add(makeSkyDome(300, atm));
+  s.environment = makeEnvironment(renderer, atm, '#d9b98a');
+  s.environmentIntensity = 0.85;
+  s.add(new THREE.HemisphereLight('#ffffff', '#ffcf9a', 0.45));
+  const key = new THREE.DirectionalLight('#fff3df', 2.9);
   key.position.set(5, 11, 8); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
@@ -782,7 +836,7 @@ function buildShowroom() {
   const rim = new THREE.DirectionalLight('#cfe6ff', 1.3); rim.position.set(-7, 5, -9); s.add(rim);
   const floorTex = TX.decal(512, 512, (g) => {
     const grd = g.createRadialGradient(256, 256, 40, 256, 256, 256);
-    grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.5, '#ffe6f4'); grd.addColorStop(1, '#ffd88a');
+    grd.addColorStop(0, '#ffd9ec'); grd.addColorStop(0.35, '#f7a8cf'); grd.addColorStop(1, '#8a6bd8');
     g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 80; i++) {
       const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 160;
@@ -1238,7 +1292,7 @@ function bindInput() {
   $('worldsBtn').addEventListener('click', () => { sound.pop(); goSelect(); goWorlds(); });
   for (const id of ['musicBtn', 'musicBtn2', 'muteBtnHud']) $(id).addEventListener('click', () => { sound.init(); sound.setMusic(!sound.musicOn); syncToggles(); });
   $('voiceBtn').addEventListener('click', () => { sound.setVoice(!sound.voiceOn); syncToggles(); if (sound.voiceOn) sound.say('Hello!'); });
-  $('fxBtn').addEventListener('click', () => { fxOn = !fxOn; storage.set('fx', fxOn); post.enabled = fxOn && renderer.capabilities.isWebGL2; syncToggles(); sound.pop(); });
+  $('fxBtn').addEventListener('click', () => { const lo = gfxPick === 'low'; setGraphics(lo ? 'auto' : 'low'); syncToggles(); sound.pop(); });
   document.querySelectorAll('.laps button').forEach((b) => b.addEventListener('click', () => { laps = +b.dataset.l; storage.set('laps', laps); updateLapButtons(); sound.pop(); }));
 
   // hold the home button for a second to leave the race (toddler-proof)
@@ -1270,7 +1324,7 @@ function bindInput() {
 function syncToggles() {
   for (const id of ['musicBtn', 'musicBtn2', 'muteBtnHud']) $(id).style.opacity = sound.musicOn ? '1' : '0.45';
   $('voiceBtn').style.opacity = sound.voiceOn ? '1' : '0.45';
-  $('fxBtn').style.opacity = fxOn ? '1' : '0.45';
+  $('fxBtn').style.opacity = gfxPick !== 'low' ? '1' : '0.45';
 }
 function updateLapButtons() { document.querySelectorAll('.laps button').forEach((b) => b.classList.toggle('sel', +b.dataset.l === laps)); }
 
@@ -1295,12 +1349,11 @@ function frame(now) {
   if (paused) return;
   dt = Math.min(dt, 1 / 20);
   T += dt;
-  // keep it smooth on slower tablets: drop the glow first, then resolution
+  // keep it smooth on slower tablets
   ftAcc += dt; ftN++; ftT += dt;
   if (ftT > 4) {
-    if (ftAcc / ftN > 0.027 && state.mode !== 'loading') {
-      if (post.enabled) post.enabled = false;
-      else if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); onResize(); }
+    if (ftAcc / ftN > 0.027 && gfxPick === 'auto' && state.mode !== 'loading') {
+      stepDown();
     }
     ftAcc = ftN = ftT = 0;
   }
@@ -1309,8 +1362,14 @@ function frame(now) {
 }
 
 function render() {
-  if (state.mode === 'select' || state.mode === 'worlds' || state.mode === 'podium') post.render(show.scene, show.cam);
-  else if (state.mode !== 'loading') post.render(scene, camera);
+  const indoors = state.mode === 'select' || state.mode === 'worlds' || state.mode === 'podium';
+  if (state.mode === 'loading') return;
+  const atm = indoors ? show.atm : world.atm;
+  if (post.atm !== atm) { post.atm = atm; post.setLook(atm); }
+  U.time.value = T;
+  post.look.speed = indoors || !player ? 0 : damp(post.look.speed, player.boostT > 0 && state.mode === 'race' ? 1 : 0, 6, 1 / 60);
+  if (indoors) post.render(show.scene, show.cam);
+  else post.render(scene, camera);
 }
 
 function update(dt) {
@@ -1363,6 +1422,12 @@ function update(dt) {
   }
 
   const focus = player || cam.dir.target || racers[0];
+  if (headlamp && focus) {
+    const fx_ = Math.sin(focus.heading), fz_ = Math.cos(focus.heading);
+    headlamp.intensity = 95;
+    headlamp.position.set(focus.x + fx_ * 1.5, focus.y + 2.2, focus.z + fz_ * 1.5);
+    headlamp.target.position.set(focus.x + fx_ * 20, focus.y - 0.5, focus.z + fz_ * 20);
+  }
   world.update(dt, T, camera, focus ? { x: focus.x, y: focus.y, z: focus.z } : null);
 }
 

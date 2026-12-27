@@ -1,6 +1,7 @@
 // The three worlds. Each one has its own track, palette and scenery.
 import * as THREE from 'three';
 import * as TX from './textures.js';
+import { makeButterflies, makeFireflies } from './ambient.js';
 
 const C = (h) => new THREE.Color(h);
 
@@ -35,6 +36,7 @@ function flowers(W, palette, count = 110, scale = [1.6, 2.6]) {
 }
 
 function tufts(W, cols, count = 2000) {
+  if (W.tier.grass) return; // the grass field does this job on better machines
   const { R, part, mergeParts, instanced, vcMat, heightAt, randSpot, addWind } = W;
   const tuft = mergeParts([
     part(new THREE.ConeGeometry(0.12, 0.9, 4), cols[0], [0, 0.4, 0], [0.2, 0, 0.1]),
@@ -58,6 +60,18 @@ function forestRing(W, lists, types, count = 260) {
     lists[R.next() < 0.7 ? types[0] : types[1]].push({ x, y: heightAt(x, z) - 0.3, z, ry: R.range(0, 6.28), s: R.range(1.6, 2.8), c: tint(R) });
   }
 }
+function boulders(W, count, base, moss, smin = 0.6, smax = 2.4) {
+  const { R } = W;
+  W.rocks(W.scatter(count, 13.5, 90, 2, (x, z, y) => { const s = R.range(smin, smax); return { x, y: y + s * 0.15, z, ry: R.range(0, 6), rx: R.range(-0.2, 0.2), s: [s * R.range(1, 1.4), s * R.range(0.8, 1.1), s * R.range(0.9, 1.3)] }; }), base, moss);
+}
+// butterflies by day, fireflies by night
+function butterflies(W, n, cols = ['#ffb32e', '#ff6fb0', '#5fb8ff', '#fff2a8', '#b98cff'], glow = '#d8ff6a') {
+  const spots = [];
+  for (let k = 0; k < n; k++) { const s = W.randSpot(11, 34, 1); if (s) spots.push([s[0], Math.max(W.heightAt(s[0], s[1]), W.WATER_Y), s[1]]); }
+  if (!spots.length) return;
+  if (W.night) W.add(makeFireflies(spots.concat(spots.map((s) => [s[0] + 5, s[1] + 0.6, s[2] - 4])), glow));
+  else if (W.atm.weather !== 'rain') W.add(makeButterflies(spots, cols));
+}
 const tint = (R) => { const v = R.range(0.86, 1.06); return new THREE.Color(v, R.range(0.9, 1.05), v); };
 
 function addTrees(W, lists, specs) {
@@ -70,10 +84,13 @@ function addTrees(W, lists, specs) {
   }
 }
 
+const windowMat = (W) => (W.night ? new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc66b').multiplyScalar(2.6), toneMapped: false }) : new THREE.MeshStandardMaterial({ color: '#bfe9ff', roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }));
+// gable roof: length 1 along x, base at y=0, ridge at y=1, half-depth 1 along z
 function prism() {
-  const p = new THREE.CylinderGeometry(1, 1, 1, 3, 1);
-  p.rotateZ(Math.PI / 2); p.rotateX(Math.PI / 6 + Math.PI);
-  return p;
+  const g = new THREE.CylinderGeometry(1, 1, 1, 3, 1);
+  g.rotateZ(Math.PI / 2); g.rotateX(-Math.PI / 2);
+  g.translate(0, 0.5, 0); g.scale(1, 1 / 1.5, 1 / 0.866);
+  return g;
 }
 
 // little critters going round a lake
@@ -100,47 +117,17 @@ function lakeLife(W, geo, count, y, scale, spin = false) {
 function decorateMeadow(W) {
   const { R, part, mergeParts, roundedBox, instanced, vcMat, heightAt, randSpot, landmark, faceTrack, add, addWind } = W;
   const sph = new THREE.SphereGeometry(1, 10, 7);
-  const apl = new THREE.SphereGeometry(1, 6, 4);
-  const trunk = new THREE.CylinderGeometry(0.28, 0.4, 3, 7);
-  const canopy = (cols) => [
-    part(trunk, '#8a5a35', [0, 1.5, 0]),
-    part(sph, cols[0], [0, 3.9, 0], [0, 0, 0], 2.2),
-    part(sph, cols[1], [1.1, 3.3, 0.5], [0, 0, 0], 1.45),
-    part(sph, cols[2], [-0.9, 3.5, -0.6], [0, 0, 0], 1.5),
-    part(sph, cols[3], [0.1, 5.2, 0.2], [0, 0, 0], 1.3),
-  ];
-  const geos = {
-    round: mergeParts(canopy(['#4fb83b', '#5cc444', '#47ad36', '#63cc4b'])),
-    blossom: mergeParts(canopy(['#ff9fd2', '#ffb7de', '#ff8cc8', '#ffc4e5'])),
-    fruit: mergeParts([...canopy(['#3fae3a', '#4dbb44', '#3fae3a', '#4dbb44']),
-      ...Array.from({ length: 9 }, (_, k) => part(apl, '#ff3b3b', [Math.cos(k * 2.4) * 2.05, 3.2 + (k % 3) * 0.8, Math.sin(k * 2.4) * 2.05], [0, 0, 0], 0.26))]),
-    pine: (() => {
-      const cone = new THREE.ConeGeometry(1, 1, 8);
-      return mergeParts([
-        part(new THREE.CylinderGeometry(0.25, 0.35, 2.4, 7), '#7a4f30', [0, 1.2, 0]),
-        part(cone, '#2f8f4e', [0, 3.2, 0], [0, 0, 0], [2.4, 3.2, 2.4]),
-        part(cone, '#36a058', [0, 4.9, 0], [0, 0, 0], [1.85, 2.8, 1.85]),
-        part(cone, '#3db062', [0, 6.4, 0], [0, 0, 0], [1.3, 2.4, 1.3]),
-      ]);
-    })(),
-  };
-  const lists = { round: [], blossom: [], fruit: [], pine: [] };
-  addTrees(W, lists, [['round', 150, 15, 70, 0.9, 1.5], ['blossom', 60, 15, 60, 0.9, 1.5], ['fruit', 45, 15, 55, 0.9, 1.5], ['pine', 140, 30, 140, 1.1, 2.0]]);
-  forestRing(W, lists, ['pine', 'round']);
-  const mat = addWind(vcMat({ roughness: 0.8 }), 0.025, 2.5, 1.4);
-  for (const k of Object.keys(lists)) instanced(geos[k], mat, lists[k], { chunk: 200 });
+  const lists = { oak: [], lime: [], blossom: [], fruit: [], pine: [] };
+  addTrees(W, lists, [['oak', 90, 15, 70, 1.0, 1.7], ['lime', 60, 15, 60, 0.9, 1.5], ['blossom', 60, 15, 55, 0.9, 1.5], ['fruit', 45, 15, 50, 0.9, 1.4], ['pine', 150, 32, 140, 1.1, 2.0]]);
+  forestRing(W, lists, ['pine', 'oak']);
+  for (const k of Object.keys(lists)) W.plant(k, lists[k]);
 
   // bushes, flowers, grass
-  const bush = mergeParts([
-    part(sph, '#46ad3a', [0, 0.6, 0], [0, 0, 0], 1.1),
-    part(sph, '#55bd45', [0.9, 0.45, 0.3], [0, 0, 0], 0.8),
-    part(sph, '#3fa236', [-0.8, 0.45, -0.2], [0, 0, 0], 0.85),
-  ]);
-  instanced(bush, vcMat({ roughness: 0.85 }), W.scatter(170, 12.5, 30, 1, (x, z, y) => ({ x, y: y - 0.1, z, ry: R.range(0, 6), s: R.range(0.8, 1.6) })), { chunk: 200 });
+  W.plant('bush', W.scatter(170, 12.5, 30, 1, (x, z, y) => ({ x, y: y - 0.1, z, ry: R.range(0, 6), s: R.range(0.8, 1.6), c: tint(R) })));
   flowers(W, ['#ff5d8f', '#ffe14d', '#ffffff', '#b07bff', '#ff8a3c', '#4fc3ff']);
   tufts(W, ['#4aa83a', '#5ab845', '#3f9b33']);
-  instanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    W.scatter(60, 14, 90, 2, (x, z, y) => { const s = R.range(0.6, 2.4); return { x, y: y + s * 0.2, z, rx: R.range(0, 3), ry: R.range(0, 6), s: [s * 1.3, s, s * 1.1], c: new THREE.Color().setHSL(0.6, 0.05, R.range(0.45, 0.62)) }; }), { chunk: 200 });
+  boulders(W, 70, '#96928a', '#6f9a4a');
+  butterflies(W, 46);
 
   // toadstools
   const capGeo = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -159,18 +146,26 @@ function decorateMeadow(W) {
   // houses
   const pr = prism();
   const schemes = [['#ffe7a8', '#ff5a5f'], ['#c9f0ff', '#3b82f6'], ['#ffd1e8', '#a855f7'], ['#d9ffd1', '#f97316'], ['#fff', '#14b8a6']];
-  const win = (x, y, z, ry = 0) => part(roundedBox(1.2, 1.2, 0.16, 0.08), '#bfe9ff', [x, y, z], [0, ry, 0]);
+  const win = (x, y, z, ry = 0) => part(roundedBox(1.5, 1.5, 0.14, 0.06), '#ffffff', [x, y, z], [0, ry, 0]);
+  const pane = (x, y, z, ry = 0) => [-0.29, 0.29].flatMap((a) => [-0.29, 0.29].map((b) => part(roundedBox(0.5, 0.5, 0.2, 0.05), '#ffffff', [x + a * Math.cos(ry), y + b, z - a * Math.sin(ry)], [0, ry, 0])));
+  const paneGeo = mergeParts([...pane(-1.9, 2.5, 2.62), ...pane(1.9, 2.5, 2.62), ...pane(3.02, 2.5, 0, Math.PI / 2), ...pane(-3.02, 2.5, 0, Math.PI / 2)]);
+  const wmat = windowMat(W);
+  const box = (c, x, y, z) => [part(roundedBox(1.7, 0.35, 0.45, 0.08), '#8b5a2b', [x, y, z]), ...[-0.55, -0.2, 0.2, 0.55].map((d, k) => part(new THREE.IcosahedronGeometry(0.2, 1), k % 2 ? c : '#ffffff', [x + d, y + 0.28, z + 0.05]))];
   const houseGeo = schemes.map(([wall, roof]) => mergeParts([
     part(roundedBox(6, 4.2, 5.2, 0.2), wall, [0, 2.1, 0]),
-    part(pr, roof, [0, 4.9, 0], [0, 0, 0], [3.6, 6.8, 3.8]),
-    part(roundedBox(1.3, 2.3, 0.2, 0.1), '#8b5a2b', [0, 1.15, 2.62]),
+    part(pr, wall, [0, 4.1, 0], [0, 0, 0], [5.9, 2.5, 2.7]), part(pr, roof, [0, 4.25, 0], [0, 0, 0], [6.9, 2.75, 3.35]),
+    part(roundedBox(6.5, 0.5, 5.7, 0.1), '#b9b2a6', [0, 0.1, 0]),
+    part(roundedBox(1.7, 2.6, 0.16, 0.1), '#ffffff', [0, 1.25, 2.6]), part(roundedBox(1.3, 2.3, 0.2, 0.1), roof, [0, 1.15, 2.66]),
+    part(new THREE.SphereGeometry(0.09, 8, 6), '#ffd23f', [0.42, 1.15, 2.8]), part(roundedBox(2.2, 0.2, 1.4, 0.08), '#d9d2c6', [0, 0.15, 3.3]),
+    ...box('#ff5d8f', -1.9, 1.62, 2.8), ...box('#ffd23f', 1.9, 1.62, 2.8),
     win(-1.9, 2.5, 2.62), win(1.9, 2.5, 2.62), win(3.02, 2.5, 0, Math.PI / 2), win(-3.02, 2.5, 0, Math.PI / 2),
-    part(roundedBox(0.8, 2.2, 0.8, 0.1), '#b45a3c', [1.6, 6.2, -0.8]),
+    part(roundedBox(0.8, 2.2, 0.8, 0.1), '#b45a3c', [1.6, 6.2, -0.8]), part(roundedBox(1.05, 0.25, 1.05, 0.08), '#8d4630', [1.6, 7.3, -0.8]),
   ]));
   for (let k = 0; k < 12; k++) {
     const sp = landmark(5, { inner: k < 3 ? true : false, minTrack: 22, maxTrack: 60 }); if (!sp) continue;
     const m = add(new THREE.Mesh(houseGeo[k % houseGeo.length], vcMat({ roughness: 0.6 })));
     m.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.2, sp[1]);
+    m.add(new THREE.Mesh(paneGeo, wmat));
     faceTrack(m, sp[0], sp[1]);
     m.castShadow = m.receiveShadow = true;
   }
@@ -208,7 +203,7 @@ function decorateMeadow(W) {
     const [bx, bz] = barnSpot;
     const barn = add(new THREE.Mesh(mergeParts([
       part(roundedBox(10, 6.5, 12, 0.25), '#d63a32', [0, 3.25, 0]),
-      part(pr, '#5b4636', [0, 7.4, 0], [0, 0, 0], [5.8, 12.6, 6.2]),
+      part(pr, '#d63a32', [0, 6.4, 0], [0, Math.PI / 2, 0], [12.2, 3.6, 5.0]), part(pr, '#6b5344', [0, 6.75, 0], [0, Math.PI / 2, 0], [11.6, 3.9, 5.9]),
       part(roundedBox(4.2, 4.6, 0.25, 0.1), '#ffffff', [0, 2.3, 6.05]),
       part(roundedBox(3.6, 4.0, 0.3, 0.1), '#a32a24', [0, 2.3, 6.1]),
       part(roundedBox(0.35, 5.2, 0.3, 0.1), '#ffffff', [0, 2.3, 6.25], [0, 0, 0.72]),
@@ -296,7 +291,8 @@ function decorateCandy(W) {
 
   // lollipops with a swirl painted into vertex colours
   const lolly = (c1, c2) => {
-    const disc = new THREE.CylinderGeometry(1.7, 1.7, 0.5, 22, 1);
+    const disc = new THREE.CylinderGeometry(1.7, 1.7, 0.5, 40, 1);
+    const face = new THREE.RingGeometry(0.02, 1.7, 40, 14);
     disc.rotateX(Math.PI / 2);
     const col = [], p = disc.attributes.position, A = new THREE.Color(c1), B = new THREE.Color(c2);
     for (let i = 0; i < p.count; i++) {
@@ -304,18 +300,18 @@ function decorateCandy(W) {
       const sw = Math.sin(a * 1 + r * 3.2) > 0 ? A : B;
       col.push(sw.r, sw.g, sw.b);
     }
-    const g = mergeParts([part(stick, '#ffffff', [0, 2, 0]), { geo: disc, color: new THREE.Color('#fff'), matrix: new THREE.Matrix4().makeTranslation(0, 4.9, 0) }]);
-    const ca = g.attributes.color;
-    const off = ca.count - p.count;
-    for (let i = 0; i < p.count; i++) ca.setXYZ(off + i, col[i * 3], col[i * 3 + 1], col[i * 3 + 2]);
+    const g = mergeParts([part(stick, '#ffffff', [0, 2, 0]), { geo: disc, color: new THREE.Color('#fff'), matrix: new THREE.Matrix4().makeTranslation(0, 4.9, 0) },
+      part(face, '#ffffff', [0, 4.9, 0.27]), part(face, '#ffffff', [0, 4.9, -0.27], [0, Math.PI, 0]), part(new THREE.TorusGeometry(1.68, 0.2, 8, 40), c1, [0, 4.9, 0]),
+      part(new THREE.TorusGeometry(0.34, 0.12, 6, 14).rotateY(1.57), c2, [-0.4, 3.0, 0.1], [0, 0.4, 0.3]), part(new THREE.TorusGeometry(0.34, 0.12, 6, 14).rotateY(1.57), c2, [0.4, 3.0, 0.1], [0, -0.4, -0.3])]);
+    const ca = g.attributes.color, ps = g.attributes.position;
+    // swirl on both flat faces
+    const v0 = stick.attributes.position.count + p.count, v1 = v0 + face.attributes.position.count * 2;
+    for (let i = v0; i < v1; i++) {
+      const x = ps.getX(i), y = ps.getY(i) - 4.9, sw = Math.sin(Math.atan2(y, x) * 3 + Math.hypot(x, y) * 3.4) > 0 ? A : B;
+      ca.setXYZ(i, sw.r, sw.g, sw.b);
+    }
     return g;
   };
-  // fluffy cotton-candy trees
-  const cotton = (c) => mergeParts([
-    part(new THREE.CylinderGeometry(0.2, 0.3, 3.4, 7), '#fff6d8', [0, 1.7, 0]),
-    part(sph, c, [0, 4.2, 0], [0, 0, 0], 2.1), part(sph, c, [1.2, 3.7, 0.4], [0, 0, 0], 1.4),
-    part(sph, c, [-1.1, 3.8, -0.5], [0, 0, 0], 1.5), part(sph, c, [0.2, 5.5, 0.1], [0, 0, 0], 1.2),
-  ]);
   // candy canes: a striped tube bent into a hook
   const cane = (() => {
     const path = new THREE.CurvePath();
@@ -338,14 +334,14 @@ function decorateCandy(W) {
   })();
   const geos = {
     lollyA: lolly('#ff4f9a', '#ffffff'), lollyB: lolly('#7a5cff', '#ffe14d'), lollyC: lolly('#3fd1a8', '#ffffff'),
-    cottonPink: cotton('#ff9fd2'), cottonBlue: cotton('#9fd8ff'),
   };
   const lists = { lollyA: [], lollyB: [], lollyC: [], cottonPink: [], cottonBlue: [] };
   addTrees(W, lists, [['lollyA', 50, 14, 60, 0.9, 1.4], ['lollyB', 45, 14, 60, 0.9, 1.4], ['lollyC', 40, 14, 60, 0.9, 1.4],
     ['cottonPink', 110, 18, 120, 1.0, 1.8], ['cottonBlue', 90, 18, 120, 1.0, 1.8]]);
   forestRing(W, lists, ['cottonPink', 'cottonBlue'], 200);
-  const treeMat = addWind(vcMat({ roughness: 0.55 }), 0.02, 2.5, 1.3);
-  for (const k of Object.keys(lists)) instanced(geos[k], treeMat, lists[k], { chunk: 200 });
+  const treeMat = addWind(vcMat({ roughness: 0.22, envMapIntensity: 1.3 }), 0.02, 2.5, 1.3);
+  for (const k of Object.keys(lists)) if (geos[k]) instanced(geos[k], treeMat, lists[k], { chunk: 200 }); else W.plant(k, lists[k]);
+  butterflies(W, 40, ['#ffffff', '#ff6fb0', '#8fd8ff', '#ffe14d'], '#ff9fe0');
   instanced(cane, vcMat({ roughness: 0.3 }), W.scatter(60, 12.5, 40, 1.5, (x, z, y) => ({ x, y: y - 0.2, z, ry: R.range(0, 6.28), s: R.range(0.8, 1.4) })), { chunk: 200 });
   const gcols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9', '#a066ff', '#ff9a3c'].map(C);
   instanced(gumdrop, new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 0.6, transmission: 0, sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
@@ -449,26 +445,11 @@ function decorateSnow(W) {
   const { R, part, mergeParts, roundedBox, instanced, vcMat, heightAt, landmark, faceTrack, add, addWind } = W;
   const sph = new THREE.SphereGeometry(1, 12, 9);
   const cone = new THREE.ConeGeometry(1, 1, 9);
-  const snowyPine = mergeParts([
-    part(new THREE.CylinderGeometry(0.25, 0.35, 2.4, 7), '#6b4a32', [0, 1.2, 0]),
-    part(cone, '#2c7a52', [0, 3.2, 0], [0, 0, 0], [2.5, 3.2, 2.5]),
-    part(cone, '#f4f9ff', [0, 3.75, 0], [0, 0, 0], [2.0, 1.4, 2.0]),
-    part(cone, '#317f57', [0, 4.9, 0], [0, 0, 0], [1.9, 2.8, 1.9]),
-    part(cone, '#f4f9ff', [0, 5.4, 0], [0, 0, 0], [1.5, 1.3, 1.5]),
-    part(cone, '#378a5e', [0, 6.4, 0], [0, 0, 0], [1.35, 2.4, 1.35]),
-    part(cone, '#ffffff', [0, 7.0, 0], [0, 0, 0], [0.95, 1.3, 0.95]),
-  ]);
-  const frosty = mergeParts([
-    part(new THREE.CylinderGeometry(0.22, 0.3, 3, 7), '#d9d2c6', [0, 1.5, 0]),
-    part(sph, '#f6faff', [0, 3.9, 0], [0, 0, 0], 2.1), part(sph, '#eaf3ff', [1.1, 3.3, 0.5], [0, 0, 0], 1.4),
-    part(sph, '#f6faff', [-0.9, 3.5, -0.6], [0, 0, 0], 1.45), part(sph, '#ffffff', [0.1, 5.1, 0.2], [0, 0, 0], 1.2),
-  ]);
-  const lists = { pine: [], frosty: [] };
-  addTrees(W, lists, [['pine', 260, 15, 140, 1.0, 2.0], ['frosty', 70, 15, 60, 0.9, 1.4]]);
-  forestRing(W, lists, ['pine', 'pine'], 320);
-  const tmat = addWind(vcMat({ roughness: 0.85 }), 0.015, 3, 1.1);
-  instanced(snowyPine, tmat, lists.pine, { chunk: 200 });
-  instanced(frosty, tmat, lists.frosty, { chunk: 200 });
+  const lists = { snowpine: [], frosty: [] };
+  addTrees(W, lists, [['snowpine', 240, 15, 140, 1.0, 2.0], ['frosty', 70, 15, 60, 0.9, 1.4]]);
+  forestRing(W, lists, ['snowpine', 'snowpine'], 300);
+  for (const k of Object.keys(lists)) W.plant(k, lists[k]);
+  boulders(W, 50, '#8390a8', '#f6faff');
   // snow mounds
   instanced(sph, new THREE.MeshStandardMaterial({ color: '#f3f8ff', roughness: 0.9 }),
     W.scatter(150, 12.5, 50, 1, (x, z, y) => ({ x, y: y - 0.3, z, ry: R.range(0, 6), s: [R.range(1, 2.4), R.range(0.5, 1), R.range(1, 2.4)] })), { chunk: 200 });
@@ -529,16 +510,19 @@ function decorateSnow(W) {
   const pr = prism();
   const chalet = mergeParts([
     part(roundedBox(6, 4, 5.4, 0.15), '#a0663a', [0, 2, 0]),
-    part(pr, '#f8fbff', [0, 4.9, 0], [0, 0, 0], [3.8, 7.0, 4.0]),
+    part(pr, '#a0663a', [0, 3.9, 0], [0, 0, 0], [5.9, 2.6, 2.8]), part(pr, '#7a4a2a', [0, 3.95, 0], [0, 0, 0], [7.0, 2.8, 3.5]), part(pr, '#f8fbff', [0, 4.2, 0], [0, 0, 0], [6.9, 2.95, 3.4]),
     part(roundedBox(1.3, 2.3, 0.2, 0.1), '#5a3519', [0, 1.15, 2.75]),
-    part(roundedBox(1.2, 1.2, 0.16, 0.08), '#ffe6a0', [-1.9, 2.4, 2.75]), part(roundedBox(1.2, 1.2, 0.16, 0.08), '#ffe6a0', [1.9, 2.4, 2.75]),
+    part(roundedBox(1.5, 1.5, 0.12, 0.06), '#ffffff', [-1.9, 2.4, 2.72]), part(roundedBox(1.5, 1.5, 0.12, 0.06), '#ffffff', [1.9, 2.4, 2.72]),
     part(roundedBox(0.8, 2, 0.8, 0.1), '#7a7f8c', [1.6, 6.2, -0.8]),
   ]);
+  const chaletPanes = mergeParts([-1.9, 1.9].flatMap((x) => [-0.29, 0.29].flatMap((a) => [-0.29, 0.29].map((b) => part(roundedBox(0.5, 0.5, 0.2, 0.05), '#fff', [x + a, 2.4 + b, 2.74])))));
+  const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc66b').multiplyScalar(W.night ? 2.8 : 1.3), toneMapped: false });
   const lightPts = [];
   const lcols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9'].map((h) => new THREE.Color(h).multiplyScalar(4));
   for (let k = 0; k < 10; k++) {
     const sp = landmark(5, { inner: k < 3, minTrack: 22, maxTrack: 60 }); if (!sp) continue;
     const m = add(new THREE.Mesh(chalet, vcMat({ roughness: 0.7 })));
+    m.add(new THREE.Mesh(chaletPanes, warm));
     m.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.2, sp[1]);
     faceTrack(m, sp[0], sp[1]);
     m.castShadow = m.receiveShadow = true;
@@ -829,8 +813,9 @@ export const THEMES = [
     hills: { amp: 22, rim: 80 },
     road: {}, curb: ['#ff3b4e', '#ffffff'],
     bumper: ['#ff4d6d', '#ffffff', '#ffb627', '#ffffff', '#3ec1ff', '#ffffff', '#7bd35a', '#ffffff'],
-    water: { color: '#33b5ff', rough: 0.06, opacity: 0.86, ripples: true },
-    mountains: { h: [140, 280], hue: [0.55, 0.62], sat: 0.35, light: [0.6, 0.7], cap: '#f6fbff', capFrac: 0.3, haze: '#7f9fd0' },
+    water: { shallow: '#58d8d0', deep: '#0f6fae', wave: 0.32, clarity: 0.5 },
+    mountains: { h: 330, low: '#5f9a48', rock: '#8a8f98', cap: '#ffffff', snow: 0.46 },
+    grass: { tall: 1, tip: '#e6ff8a', alt: '#bfe05a' },
     tunnelStyle: { inner: '#3a3f8f', outer: '#5cbf45', portal: '#e8dcc4', lights: ['#ff4b5c', '#ffd23f', '#59d65a', '#3fb8ff', '#c86bff'] },
     decorate: decorateMeadow,
   },
@@ -842,18 +827,18 @@ export const THEMES = [
     ramps: [66, 274, 505, 686], boosts: [30, 212, 440, 630], tunnel: [330, 400],
     sky: { top: '#7f95ff', mid: '#ffcdee', bottom: '#fff1f8', fog: '#ffd9f0', sun: '#fff0d8' },
     envGround: '#ff9fd0', hemi: ['#ffe9f6', '#ff9fd0', 1.3], sun: ['#fff0e8', 2.3],
-    ground: { a: '#ffb3da', b: '#b9f2d6', high: '#fff0f7', shoulder: '#ffffff', shore: '#8a4b2d', patchy: true },
+    ground: { a: '#ffb3da', b: '#b9f2d6', high: '#fff0f7', shoulder: '#ffffff', shore: '#8a4b2d', patchy: true, rock: '#f7c9e4', vary: 0.22, rockAmt: 0.4 },
     hills: { amp: 14, rim: 70 },
-    road: { base: '#6b3a2a', fine: ['#683828', '#723f2d', '#643424', '#77442f'], coarse: ['#ff5d8f', '#ffe14d', '#4fc3ff', '#7bd35a', '#ffffff'], coarseN: 2600, coarseSize: 5, edge: '#fff7fb', dash: '#ff8fc8' },
+    road: { base: '#6b3a2a', fine: ['#683828', '#723f2d', '#643424', '#77442f'], coarse: ['#ff5d8f', '#ffe14d', '#4fc3ff', '#7bd35a', '#ffffff'], coarseN: 900, coarseSize: 5, wear: 0.08, edge: '#fff7fb', dash: '#ff8fc8' },
     curb: ['#ff4f9a', '#ffffff'],
     bumper: ['#ff4f9a', '#ffffff', '#7be0c3', '#ffffff', '#ffd23f', '#ffffff', '#b07bff', '#ffffff'],
-    water: { color: '#7a3f25', rough: 0.12, opacity: 1, ripples: true },
-    mountains: { h: [120, 220], hue: [0.88, 0.96], sat: 0.6, light: [0.82, 0.88], cap: '#ffffff', capFrac: 0.38, haze: '#ffb3dd', cherry: true, smooth: true },
-    clouds: { color: '#ffe3f4', emissive: '#ffc6e8' },
+    water: { shallow: '#9a5a34', deep: '#5a2a15', foam: '#f6d9bf', wave: 0.3, clarity: 6, rough: 0.12, flow: 0.7 },
+    grass: { tall: 0.62, root: 0.86, tip: '#ffffff', alt: '#fff3c4' }, density: 0.0014, lamp: ['#ffffff', '#ffb0de'],
+    mountains: { h: 260, low: '#ffa6d6', rock: '#ff8fc8', cap: '#fff7fc', snow: 0.42, smooth: true }, cloudLit: '#fff4fb', cloudDark: '#e7a6d8', exposure: 0.9,
     stand: ['#ff7ab8', '#ffffff', '#7be0c3'], chevron: '#ff4f9a', rampSide: '#ff4f9a',
     bunting: ['#ff7ab8', '#ffe14d', '#7be0c3', '#b07bff', '#ffffff'],
     hotAir: [['#ff7ab8', '#ffffff'], ['#7be0c3', '#ffe14d'], ['#b07bff', '#ffffff'], ['#ff9a3c', '#ffe14d']],
-    tunnelStyle: { inner: '#ffe9b0', outer: '#7a4127', portal: '#ffffff', lights: ['#ff4f9a', '#ffe14d', '#7be0c3', '#b07bff'] },
+    tunnelStyle: { inner: '#c98f7a', outer: '#7a4127', portal: '#ffffff', stripe: '#ff5fa2', lights: ['#ff4f9a', '#ffe14d', '#7be0c3', '#b07bff'] },
     decorate: decorateCandy,
   },
   {
@@ -864,13 +849,13 @@ export const THEMES = [
     ramps: [56, 312, 433, 764], boosts: [28, 392, 610, 718], tunnel: [470, 548],
     sky: { top: '#2a6fd6', mid: '#c3e2ff', bottom: '#eef7ff', fog: '#d9ecff', sun: '#fff6e0' },
     envGround: '#dce9f7', hemi: ['#e8f4ff', '#c9d9f2', 1.3], sun: ['#fff6ea', 2.15],
-    ground: { a: '#e9f1fd', b: '#d8e6fa', high: '#f7fbff', shoulder: '#ffffff', shore: '#c3dcf3', rough: 0.85 },
+    ground: { a: '#e9f1fd', b: '#d8e6fa', high: '#f7fbff', shoulder: '#ffffff', shore: '#c3dcf3', rough: 0.8, sparkle: 2.6, vary: 0.16, rock: '#7f8ca6', rockAmt: 0.6 },
     hills: { amp: 30, rim: 110 },
     road: { base: '#4b5263', fine: ['#495061', '#50586a', '#464d5e', '#545c6e'], coarse: ['#dfe9f7', '#3f4555'], coarseN: 1800 },
     curb: ['#e8323f', '#ffffff'],
     bumper: ['#3fb8ff', '#ffffff', '#ff4f7b', '#ffffff', '#8a5cff', '#ffffff', '#4fd65a', '#ffffff'],
-    water: { color: '#bfe8ff', rough: 0.03, opacity: 1, ripples: false },
-    mountains: { h: [200, 340], hue: [0.58, 0.63], sat: 0.25, light: [0.72, 0.8], cap: '#ffffff', capFrac: 0.5, haze: '#9fb9e0' },
+    water: { ice: '#a9dcf5' }, grass: false, density: 0.0016,
+    mountains: { h: 420, low: '#dbe6f5', rock: '#6f7f99', cap: '#ffffff', snow: 0.3, line: 0.12 },
     stand: ['#3fb8ff', '#ffffff', '#e8323f'], chevron: '#3f7bff',
     tunnelStyle: { inner: '#7fc8ff', outer: '#f4f8ff', portal: '#a9d6ff', lights: ['#9ff0ff', '#c8a8ff', '#ffffff', '#7fd6ff'] },
     snowfall: true,
