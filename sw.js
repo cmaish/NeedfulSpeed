@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v6';
+const VERSION = 'needful-speed-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,7 @@ const ASSETS = [
   './js/nature.js',
   './js/ambient.js',
   './js/themes.js', './js/themes2.js', './js/courses.js',
-  './js/props.js',
+  './js/props.js', './js/modes.js',
   './js/post.js',
   './js/vehicles.js',
   './js/particles.js',

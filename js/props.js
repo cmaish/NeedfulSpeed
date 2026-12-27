@@ -6,22 +6,27 @@ import { HALF_W } from './world.js';
 import { Rand, clamp } from './util.js';
 
 const o3 = new THREE.Object3D();
+const close = (track, near, s, d = 45) => near !== null && [].concat(near).some((n) => Math.abs(track.sDelta(n, s)) < d);
 const tmpC = new THREE.Color();
 
 // ------------------------------------------------------------------ stars
 export class Stars {
-  constructor(world) {
+  // hunt: the star hunt game, with extra stars that grow back and big ones worth five
+  constructor(world, hunt = false) {
+    this.hunt = hunt; this.group = world.group;
     const track = (this.track = world.track);
     const L = track.length;
     const list = [];
     const add = (s, lat, yOff = 1.4) => {
       const p = track.pointAt(s, lat, {});
-      list.push({ s: track.wrapS(s), lat, bx: p.x, by: p.y + yOff, bz: p.z, x: p.x, y: p.y + yOff, z: p.z, got: false, pop: 0, ph: Math.random() * 6 });
+      list.push({ s: track.wrapS(s), lat, bx: p.x, by: p.y + yOff, bz: p.z, x: p.x, y: p.y + yOff, z: p.z, got: false, pop: 0, ph: Math.random() * 6, v: 1 });
+      return list[list.length - 1];
     };
     const nearRamp = (s) => track.ramps.some((r) => { const d = track.sDelta(r.s, s); return d > -26 && d < r.len + 30; });
     let k = 0;
-    for (let s = 24; s < L - 20; s += 32) {
+    for (let s = 24; s < L - 20; s += hunt ? 21 : 32) {
       if (nearRamp(s) || nearRamp(s + 12)) continue;
+      if (hunt && k % 5 === 4) { k++; const b = add(s + 6, [-3.5, 3.5, 0][k % 3], 2); b.v = 5; b.r = 1.6; continue; }
       const pat = k++ % 4;
       const base = [-4.2, 0, 4.2][k % 3];
       if (pat === 0) for (let j = 0; j < 5; j++) add(s + j * 3, base);
@@ -37,7 +42,7 @@ export class Stars {
     this.list = list;
     this.bonus = [];
     const mat = new THREE.MeshStandardMaterial({ color: '#ffd21f', emissive: '#ffb300', emissiveIntensity: 1.1, metalness: 0.35, roughness: 0.25 });
-    this.mesh = new THREE.InstancedMesh(starGeo(), mat, list.length + 30);
+    this.mesh = new THREE.InstancedMesh(starGeo(), mat, list.length + 44);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
     world.group.add(this.mesh);
@@ -47,23 +52,25 @@ export class Stars {
     this.bonus.length = 0;
   }
   // a trail of stars high in the sky, for balloon flights
-  addSky(s0, count, height) {
-    this.bonus.length = 0;
+  addSky(s0, count, height, keep = false) {
+    if (!keep || this.bonus.length > 20) this.bonus.length = 0;
     for (let j = 0; j < count; j++) {
       const s = this.track.wrapS(s0 + j * 6);
       const lat = Math.sin(j * 0.7) * 3;
       const p = this.track.pointAt(s, lat, {});
-      this.bonus.push({ s, x: p.x, y: p.y + height, z: p.z, got: false, pop: 0, ph: j, sky: true });
+      this.bonus.push({ s, x: p.x, y: p.y + height, z: p.z, got: false, pop: 0, ph: j, sky: true, v: 1 });
     }
   }
-  update(dt, t) {
+  // near: where the players are, so that stars never pop up right in front of them
+  update(dt, t, near = null) {
     let n = 0;
+    if (this.hunt) for (const st of this.list) if (st.got && (st.back = (st.back || 0) + dt) > 7 && !close(this.track, near, st.s, 60)) { st.got = false; st.back = 0; st.x = st.bx; st.y = st.by; st.z = st.bz; }
     const draw = (st) => {
       let sc = 0.75;
       if (st.got) { st.pop = Math.min(1, st.pop + dt * 5); sc = st.pop < 1 ? 0.75 * (1 + st.pop * 0.8) * (1 - st.pop) : 0; }
       o3.position.set(st.x, st.y + Math.sin(t * 3 + st.ph) * 0.18 + (st.got ? st.pop * 1.5 : 0), st.z);
       o3.rotation.set(0, t * 2.5 + st.ph, 0);
-      o3.scale.setScalar(sc * (st.sky ? 1.2 : 1));
+      o3.scale.setScalar(sc * (st.sky ? 1.2 : st.v > 1 ? 2.3 + Math.sin(t * 5) * 0.12 : 1));
       o3.updateMatrix();
       this.mesh.setMatrixAt(n++, o3.matrix);
     };
@@ -89,10 +96,11 @@ export class Stars {
       if (st.got) continue;
       const ds = this.track.sDelta(s, st.s);
       if (ds < -6 || ds > 6) continue;
-      if ((st.x - x) ** 2 + (st.y - y) ** 2 + (st.z - z) ** 2 < radius * radius) { st.got = true; st.pop = 0; got.push(st); }
+      if ((st.x - x) ** 2 + (st.y - y) ** 2 + (st.z - z) ** 2 < (radius + (st.r || 0)) ** 2) { st.got = true; st.pop = 0; st.back = 0; got.push(st); }
     }
     return got;
   }
+  dispose() { this.group.remove(this.mesh); this.mesh.dispose(); this.mesh.material.dispose(); }
 }
 
 // ------------------------------------------------------------------ prop layout along the track
@@ -195,7 +203,7 @@ export class Blocks {
   }
   reset(nearS = null) {
     for (const t of this.towers) {
-      if (nearS !== null && Math.abs(this.track.sDelta(nearS, t.s)) < 45) continue;
+      if (close(this.track, nearS, t.s)) continue;
       for (const b of t.blocks) this.reset1(b);
     }
   }
@@ -289,7 +297,7 @@ export class Balls {
     b.q.identity();
   }
   reset(nearS = null) {
-    for (const b of this.balls) if (nearS === null || Math.abs(this.track.sDelta(nearS, b.s)) > 45) this.reset1(b);
+    for (const b of this.balls) if (!close(this.track, nearS, b.s)) this.reset1(b);
   }
   update(dt, racers, onHit) {
     const Rb = this.R;
@@ -348,8 +356,9 @@ export class Balls {
 
 // ------------------------------------------------------------------ balloon gates to pop
 export class BalloonGates {
-  constructor(world, slots) {
-    this.track = world.track;
+  // party: the balloon game, with balloons all round the track that float back after a while
+  constructor(world, slots, party = false) {
+    this.track = world.track; this.party = party; this.group = world.group;
     const cols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9', '#a066ff', '#ff9a3c'].map((h) => new THREE.Color(h));
     this.list = [];
     for (const sl of slots) {
@@ -359,26 +368,40 @@ export class BalloonGates {
         this.list.push({ s: sl.s, x: p.x, y: p.y + 1.7 + (k % 3) * 0.5, z: p.z, c: cols[k % cols.length], ph: k, popped: false });
       }
     }
+    if (party) {
+      const T = this.track, add = (s, lat, up, k, v = 1) => { const p = T.pointAt(s, lat, {}); this.list.push({ s: T.wrapS(s), x: p.x, y: p.y + up, z: p.z, c: v > 1 ? new THREE.Color('#ffc21a') : cols[k % cols.length], ph: k, popped: false, v }); };
+      const taken = slots.map((q) => q.s); let g = 0;
+      for (let s = 34; s < T.length - 16; s += 24) {
+        if (taken.some((q) => Math.abs(q - s) < 16) || T.ramps.some((r) => { const d = T.sDelta(r.s, s); return d > -14 && d < r.len + 34; })) continue;
+        const pat = g++ % 4, side = g % 2 ? 1 : -1;
+        if (pat === 0) for (let k = 0; k < 7; k++) add(s + k * 2.2, Math.sin(k * 0.9) * 4.6, 1.7, k);
+        else if (pat === 1) for (let k = 0; k < 6; k++) add(s + (k % 2) * 2.6, side * 3.4 + (Math.floor(k / 2) - 1) * 1.9, 1.7 + (k % 2) * 0.3, k + g);
+        else if (pat === 2) { add(s + 4, -side * 3.6, 2.2, g, 5); for (let k = 0; k < 3; k++) add(s + 4 + k * 2.4, side * 3.6, 1.7, k + g); } else for (let k = 0; k < 7; k++) add(s, -5.7 + k * 1.9, 1.7 + Math.abs(k - 3) * 0.12, k);
+      }
+    }
     this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.85, 16, 12), new THREE.MeshPhysicalMaterial({ roughness: 0.15, clearcoat: 1 }), this.list.length);
     this.list.forEach((b, i) => this.mesh.setColorAt(i, b.c));
     this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     world.group.add(this.mesh);
   }
-  reset(nearS = null) { for (const b of this.list) if (nearS === null || Math.abs(this.track.sDelta(nearS, b.s)) > 45) b.popped = false; }
+  reset(nearS = null) { for (const b of this.list) if (!close(this.track, nearS, b.s)) b.popped = false; }
   update(dt, t, racers, onPop) {
     this.list.forEach((b, i) => {
+      if (this.party && b.popped && (b.back = (b.back || 0) + dt) > 6 && !racers.some((r) => Math.abs(this.track.sDelta(r.s, b.s)) < 55)) { b.popped = false; b.back = 0; }
       if (!b.popped) for (const r of racers) {
         if (Math.abs(this.track.sDelta(r.s, b.s)) > 5) continue;
-        if ((r.x - b.x) ** 2 + (r.y + 1.2 - b.y) ** 2 + (r.z - b.z) ** 2 < (r.radius + 0.4) ** 2) { b.popped = true; onPop(r, b); break; }
+        if ((r.x - b.x) ** 2 + (r.y + 1.2 - b.y) ** 2 + (r.z - b.z) ** 2 < (r.radius + (b.v > 1 ? 1.2 : 0.4)) ** 2) { b.popped = true; onPop(r, b); break; }
       }
       o3.position.set(b.x, b.y + Math.sin(t * 1.8 + b.ph) * 0.2, b.z);
       o3.rotation.set(0, 0, Math.sin(t + b.ph) * 0.15);
-      o3.scale.set(b.popped ? 0 : 0.9, b.popped ? 0 : 1.1, b.popped ? 0 : 0.9);
+      const k = b.popped ? 0 : b.v > 1 ? 1.75 : 1;
+      o3.scale.set(0.9 * k, 1.1 * k, 0.9 * k);
       o3.updateMatrix();
       this.mesh.setMatrixAt(i, o3.matrix);
     });
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+  dispose() { this.group.remove(this.mesh); this.mesh.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 // ------------------------------------------------------------------ bubble car wash

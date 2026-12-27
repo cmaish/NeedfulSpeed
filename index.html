@@ -76,8 +76,11 @@ button { font-family: inherit; font-weight: 700; border: 0; cursor: pointer; col
 .logo h1 .word { display: inline-block; white-space: nowrap; margin: 0 0.15em; }
 .logo p { margin: 0.4em 0 0; font-size: clamp(18px, 4vmin, 34px); color: #fff; text-shadow: 0 0.1em 0 rgba(0,0,0,0.3); }
 @keyframes wobble { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-0.12em) rotate(3deg); } }
-#title .play { position: absolute; left: 50%; bottom: calc(10vh + var(--safe-b)); transform: translateX(-50%); font-size: clamp(34px, 9vmin, 84px); animation: pulse 1.1s ease-in-out infinite; }
-#title .play:active { transform: translateX(-50%) translateY(0.12em) scale(0.97); }
+#title .plays { position: absolute; left: 0; right: 0; bottom: calc(8vh + var(--safe-b)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2.4vmin 3.4vmin; pointer-events: none; }
+#title .plays .btn { pointer-events: auto; }
+#play2Btn { font-size: clamp(24px, 5.6vmin, 54px); }
+#title .play { font-size: clamp(34px, 9vmin, 84px); animation: pulse 1.1s ease-in-out infinite; }
+#title .play:active { transform: translateY(0.12em) scale(0.97); }
 @keyframes pulse { 0%, 100% { scale: 1; } 50% { scale: 1.07; } }
 .corner { position: absolute; display: flex; gap: 1.2vmin; }
 .tr { top: calc(2vmin + var(--safe-t)); right: calc(2vmin + var(--safe-r)); }
@@ -139,27 +142,27 @@ body.sides #honk { left: calc(3vmin + var(--safe-l)); }
 body.sides #boost { right: calc(3vmin + var(--safe-r)); }
 
 /* HUD */
-#hud .pill { background: rgba(255,255,255,0.88); border-radius: 99px; padding: 0.15em 0.65em; font-size: clamp(20px, 5vmin, 46px); font-weight: 700; box-shadow: 0 0.12em 0 rgba(0,0,0,0.15); display: flex; align-items: center; gap: 0.25em; }
-#hud .top { position: absolute; top: calc(2vmin + var(--safe-t)); left: 0; right: 0; display: flex; justify-content: center; gap: 2vmin; pointer-events: none; }
-#pos { color: var(--pink); }
-#pos small { font-size: 0.55em; }
-#starCount.bump { animation: popIn 0.3s; }
+:is(#hud, #hud2) .pill { background: rgba(255,255,255,0.88); border-radius: 99px; padding: 0.15em 0.65em; font-size: clamp(20px, 5vmin, 46px); font-weight: 700; box-shadow: 0 0.12em 0 rgba(0,0,0,0.15); display: flex; align-items: center; gap: 0.25em; }
+:is(#hud, #hud2) .top { position: absolute; top: calc(2vmin + var(--safe-t)); left: 0; right: 0; display: flex; justify-content: center; gap: 2vmin; pointer-events: none; }
+#pos, .half .pos { color: var(--pink); }
+#pos small, .half .pos small { font-size: 0.55em; }
+#starCount.bump, .half .star.bump { animation: popIn 0.3s; }
 #progress { position: absolute; top: calc(11vmin + var(--safe-t)); left: 18vw; right: 18vw; height: 1.4vmin; min-height: 8px; background: rgba(255,255,255,0.6); border-radius: 99px; box-shadow: inset 0 2px 0 rgba(0,0,0,0.1); }
 #progress .flag { position: absolute; right: -2.2vmin; top: 50%; transform: translateY(-55%); font-size: clamp(18px, 4vmin, 34px); }
 #progress .dot { position: absolute; top: 50%; transform: translate(-50%, -58%); font-size: clamp(16px, 3.6vmin, 30px); transition: left 0.15s linear; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.2)); }
 #progress .dot.me { font-size: clamp(24px, 5.4vmin, 46px); z-index: 2; }
-#hud .steer { position: absolute; bottom: calc(3vmin + var(--safe-b)); width: clamp(90px, 22vmin, 190px); height: clamp(90px, 22vmin, 190px); border-radius: 50%; font-size: clamp(44px, 11vmin, 100px); display: grid; place-items: center; background: rgba(255,255,255,0.35); border: 0.8vmin solid rgba(255,255,255,0.85); color: #fff; text-shadow: 0 0.06em 0 rgba(0,0,0,0.3); backdrop-filter: blur(2px); }
-#hud .steer.down { background: rgba(255,255,255,0.7); transform: scale(0.94); }
-#hud .steer.l { left: calc(3vmin + var(--safe-l)); }
-#hud .steer.r { right: calc(3vmin + var(--safe-r)); }
-#honk, #boost { position: absolute; bottom: calc(5vmin + var(--safe-b)); font-size: clamp(34px, 8.5vmin, 76px); width: 1.8em; height: 1.8em; }
+:is(#hud, #hud2) .steer { position: absolute; bottom: calc(3vmin + var(--safe-b)); width: clamp(90px, 22vmin, 190px); height: clamp(90px, 22vmin, 190px); border-radius: 50%; font-size: clamp(44px, 11vmin, 100px); display: grid; place-items: center; background: rgba(255,255,255,0.35); border: 0.8vmin solid rgba(255,255,255,0.85); color: #fff; text-shadow: 0 0.06em 0 rgba(0,0,0,0.3); backdrop-filter: blur(2px); }
+:is(#hud, #hud2) .steer.down { background: rgba(255,255,255,0.7); transform: scale(0.94); }
+:is(#hud, #hud2) .steer.l { left: calc(3vmin + var(--safe-l)); }
+:is(#hud, #hud2) .steer.r { right: calc(3vmin + var(--safe-r)); }
+#honk, #boost, .half .honk, .half .boost { position: absolute; bottom: calc(5vmin + var(--safe-b)); font-size: clamp(34px, 8.5vmin, 76px); width: 1.8em; height: 1.8em; }
 #honk { left: calc(3vmin + clamp(90px, 22vmin, 190px) + 3vmin + var(--safe-l)); }
 #boost { right: calc(3vmin + clamp(90px, 22vmin, 190px) + 3vmin + var(--safe-r)); }
-#boost .ring { position: absolute; inset: -0.12em; border-radius: 50%; background: conic-gradient(rgba(255,255,255,0.95) var(--p, 100%), rgba(255,255,255,0) 0); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); mask: radial-gradient(circle, transparent 62%, #000 63%); pointer-events: none; }
-#boost.cool { filter: grayscale(0.7) brightness(0.9); }
-#home { position: absolute; top: calc(2vmin + var(--safe-t)); left: calc(2vmin + var(--safe-l)); width: 1.9em; height: 1.9em; font-size: clamp(16px, 3.4vmin, 28px); background: rgba(255,255,255,0.6); border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0.12em 0 rgba(0,0,0,0.12); }
-#home svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); transform: rotate(-90deg); pointer-events: none; }
-#home circle { fill: none; stroke: var(--pink); stroke-width: 4; stroke-dasharray: 100; stroke-dashoffset: 100; }
+:is(#boost, .half .boost) .ring { position: absolute; inset: -0.12em; border-radius: 50%; background: conic-gradient(rgba(255,255,255,0.95) var(--p, 100%), rgba(255,255,255,0) 0); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); mask: radial-gradient(circle, transparent 62%, #000 63%); pointer-events: none; }
+:is(#boost, .half .boost).cool { filter: grayscale(0.7) brightness(0.9); }
+.home { position: absolute; top: calc(2vmin + var(--safe-t)); left: calc(2vmin + var(--safe-l)); width: 1.9em; height: 1.9em; font-size: clamp(16px, 3.4vmin, 28px); background: rgba(255,255,255,0.6); border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0.12em 0 rgba(0,0,0,0.12); }
+.home svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); transform: rotate(-90deg); pointer-events: none; }
+.home circle { fill: none; stroke: var(--pink); stroke-width: 4; stroke-dasharray: 100; stroke-dashoffset: 100; }
 #holdHint { position: absolute; top: calc(2vmin + var(--safe-t)); left: calc(15vmin + var(--safe-l)); font-size: clamp(13px, 2.4vmin, 20px); background: rgba(255,255,255,0.85); border-radius: 99px; padding: 0.3em 0.8em; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #holdHint.on { opacity: 1; }
 .hudR .btn { font-size: clamp(22px, 3.6vmin, 30px); background: rgba(255,255,255,0.6); }
@@ -183,11 +186,48 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
 #finish .row { position: absolute; bottom: calc(4vh + var(--safe-b)); left: 0; right: 0; display: flex; gap: 3vmin; justify-content: center; flex-wrap: wrap; padding: 0 3vmin; }
 [hidden] { display: none !important; }
 
+/* two players: one dashboard for each half of the picture */
+#hud2 .half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; pointer-events: none; }
+#hud2 .half button { pointer-events: auto; }
+#hud2 .half:nth-child(1) { left: 0; border-right: 0.5vmin solid #fff; }
+#hud2 .half:nth-child(2) { right: 0; border-left: 0.5vmin solid #fff; }
+#hud2 .half.done button { opacity: 0; pointer-events: none; }
+#hud2.tall .half { width: 100%; height: 50%; }
+#hud2.tall .half:nth-child(1) { top: 0; bottom: auto; border: 0; border-bottom: 0.5vmin solid #fff; }
+#hud2.tall .half:nth-child(2) { top: auto; bottom: 0; border: 0; border-top: 0.5vmin solid #fff; }
+#hud2 .pill { font-size: clamp(16px, 3.9vmin, 38px); }
+#hud2 .top { gap: 1.2vmin; }
+#hud2 .half .steer { width: clamp(76px, 18vmin, 160px); height: clamp(76px, 18vmin, 160px); font-size: clamp(38px, 9vmin, 84px); }
+#hud2 .half .honk, #hud2 .half .boost { font-size: clamp(27px, 6.4vmin, 58px); bottom: calc(3.4vmin + var(--safe-b)); }
+#hud2 .half .honk { left: auto; right: calc(50% + 0.8vmin); }
+#hud2 .half .boost { left: calc(50% + 0.8vmin); }
+#hud2 .home { left: 50%; top: calc(11vmin + var(--safe-t)); transform: translateX(-50%); }
+#hud2.tall .home { left: calc(2vmin + var(--safe-l)); top: 50%; transform: translateY(-50%); }
+#hud2 .pow { position: absolute; top: calc(11vmin + var(--safe-t)); left: 50%; transform: translateX(-50%); flex-direction: column; gap: 0.12em; padding: 0.15em 0.6em 0.25em; font-size: clamp(18px, 4.6vmin, 42px); animation: popIn 0.4s cubic-bezier(.2,1.6,.4,1); }
+#hud2 .pow small { font-size: 0.42em; color: var(--purple); }
+#hud2 .pow .bar { display: block; width: 3.4em; height: 0.16em; border-radius: 99px; background: linear-gradient(90deg, #ff4f7b, #ffd23f, #4fd65a, #3fb8ff); transform-origin: left center; }
+#hud2 .pow[hidden] { display: none; }
+#hud2 .msg { position: absolute; top: 26%; left: 0; right: 0; text-align: center; }
+#hud2 .msg span { display: inline-block; font-size: clamp(22px, 6vmin, 62px); font-weight: 700; color: var(--yellow); -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); opacity: 0; }
+#hud2 .msg span.anim { animation: toastPop 1.4s cubic-bezier(.2,1.5,.4,1) forwards; }
+body.sides #hud2 .half .honk { left: calc(3vmin + var(--safe-l)); right: auto; }
+body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); }
+.pill.hurry { background: var(--yellow) !important; }
+#progress.medals .dot.medal { filter: none; z-index: 1; }
+#big div.small { font-size: clamp(46px, 16vmin, 170px); text-align: center; }
+#who { position: absolute; top: calc(3vh + clamp(36px, 10vmin, 110px) * 1.2 + var(--safe-t)); left: 50%; transform: translateX(-50%); font-size: clamp(18px, 4.2vmin, 40px); font-weight: 700; color: #fff; background: var(--blue); border-radius: 99px; padding: 0.15em 0.9em 0.2em; box-shadow: 0 0.12em 0 rgba(0,0,0,0.18); }
+#who.p2 { background: var(--pink); }
+#thumbs button.taken { opacity: 0.35; }
+#modeChips { position: absolute; bottom: calc(2.4vmin + var(--safe-b)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 4vmin); }
+#modeChips button { width: auto; border-radius: 99px; display: flex; align-items: center; gap: 0.35em; padding: 0 0.7em; font-size: clamp(17px, 3.5vmin, 34px); color: var(--ink); white-space: nowrap; }
+#modeChips button[hidden] { display: none; }
+#modeChips i { font-style: normal; font-size: 1.35em; }
+@media (max-width: 700px) { #modeChips button:not(.sel) span { display: none; } }
+
 /* world and course pickers */
 #worlds .title, #courses .title { position: absolute; top: calc(3vh + var(--safe-t)); left: 0; right: 0; text-align: center; font-size: clamp(28px, 7.4vmin, 78px); line-height: 1.15; font-weight: 700; color: #fff; -webkit-text-stroke: 0.07em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink); }
 #courses { background: linear-gradient(rgba(20,20,60,0.18), rgba(20,20,60,0.4)), var(--photo) center / cover, var(--card); }
 #worldCards, #courseCards { position: absolute; left: calc(3vmin + var(--safe-l)); right: calc(3vmin + var(--safe-r)); top: calc(3vh + clamp(28px, 7.4vmin, 78px) * 1.35 + var(--safe-t)); bottom: calc(clamp(46px, 9.5vmin, 90px) + 7vmin + var(--safe-b)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2.2vmin; max-width: 1500px; margin: 0 auto; }
-#courseCards { bottom: calc(4vmin + var(--safe-b)); }
 #worldCards button, #courseCards button { position: relative; border-radius: 3.4vmin; background: var(--card); color: #fff; font-size: clamp(16px, 3.5vmin, 34px); padding: 0; overflow: hidden; box-shadow: 0 1vmin 0 rgba(0,0,0,0.2), 0 1.6vmin 3vmin rgba(0,0,0,0.25); outline: 0.8vmin solid rgba(255,255,255,0.9); outline-offset: -0.8vmin; transition: transform 0.12s; }
 #worldCards button:active, #courseCards button:active { transform: scale(0.96); }
 #worldCards button.sel, #courseCards button.sel { outline-color: var(--yellow); outline-width: 1.2vmin; outline-offset: -1.2vmin; }
@@ -207,7 +247,7 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
 @media (max-width: 1000px) { #select .name { top: calc(max(3vh, 54px) + var(--safe-t)); font-size: clamp(30px, 8.5vmin, 90px); } }
 @media (orientation: portrait) and (max-width: 600px) {
   .logo h1 { font-size: min(16vw, 13vmin * 1.6); }
-  #title .play { bottom: calc(14vh + var(--safe-b)); }
+  #title .plays { bottom: calc(12vh + var(--safe-b)); }
   #thumbs { right: calc(2vmin + var(--safe-r)); bottom: calc(clamp(34px, 9vmin, 86px) * 2.6 + 4vmin + var(--safe-b)); }
   #strip { right: calc(2vmin + var(--safe-r)); bottom: calc(clamp(34px, 9vmin, 86px) * 2.6 + 4vmin + var(--safe-b)); }
   #tabs { bottom: calc(clamp(34px, 9vmin, 86px) * 2.6 + clamp(54px, 11.25vmin, 112px) + 10vmin + var(--safe-b)); }
@@ -233,7 +273,10 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
     <h1 id="logoText"></h1>
     <p>Zoom! Honk! Jump! ⭐</p>
   </div>
-  <button class="btn pink play" id="playBtn">▶ PLAY</button>
+  <div class="plays">
+    <button class="btn pink play" id="playBtn">▶ PLAY</button>
+    <button class="btn blue" id="play2Btn" aria-label="Two players">👫 2 players</button>
+  </div>
   <div class="corner tr">
     <button class="btn blue round mini" id="installBtn" title="Install app">⬇</button>
     <button class="btn blue round mini optBtn" title="Options" aria-label="Options">⚙️</button>
@@ -243,6 +286,7 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
 
 <div id="select" class="screen">
   <div class="name" id="carName">Zoomy</div>
+  <div id="who" hidden>Player 1</div>
   <button class="btn yellow round arrow l" id="prevBtn" aria-label="Previous">◀</button>
   <button class="btn yellow round arrow r" id="nextBtn" aria-label="Next">▶</button>
   <div id="tabs" role="tablist"></div>
@@ -263,7 +307,7 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
   </div>
   <div id="progress"><span class="flag">🏁</span></div>
   <div class="pill" id="power" hidden><span><span id="powerIcon">🎈</span> <small id="powerName">FLY!</small></span><i id="powerBar"></i></div>
-  <button id="home" aria-label="Hold for menu">🏠<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>
+  <button id="home" class="home" aria-label="Hold for menu">🏠<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>
   <div id="holdHint">Hold for a pit stop</div>
   <div class="corner tr hudR">
     <button class="btn round mini" id="camBtn" title="Change camera" aria-label="Change camera">🎥</button>
@@ -273,6 +317,28 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
   <button class="steer r" id="rightBtn" aria-label="Steer right">▶</button>
   <button class="btn yellow round" id="honk" aria-label="Honk">📯</button>
   <button class="btn pink round" id="boost" aria-label="Boost">🚀<span class="ring"></span></button>
+</div>
+
+<div id="hud2" class="screen">
+  <div class="half">
+    <div class="top"><div class="pill pos"></div><div class="pill lap"></div><div class="pill star"></div></div>
+    <div class="pill pow" hidden><span><span class="ic"></span> <small></small></span><i class="bar"></i></div>
+    <div class="msg"><span></span></div>
+    <button class="steer l" aria-label="Player 1 left">◀</button>
+    <button class="steer r" aria-label="Player 1 right">▶</button>
+    <button class="btn yellow round honk" aria-label="Player 1 honk">📯</button>
+    <button class="btn pink round boost" aria-label="Player 1 boost">🚀<span class="ring"></span></button>
+  </div>
+  <div class="half">
+    <div class="top"><div class="pill pos"></div><div class="pill lap"></div><div class="pill star"></div></div>
+    <div class="pill pow" hidden><span><span class="ic"></span> <small></small></span><i class="bar"></i></div>
+    <div class="msg"><span></span></div>
+    <button class="steer l" aria-label="Player 2 left">◀</button>
+    <button class="steer r" aria-label="Player 2 right">▶</button>
+    <button class="btn yellow round honk" aria-label="Player 2 honk">📯</button>
+    <button class="btn pink round boost" aria-label="Player 2 boost">🚀<span class="ring"></span></button>
+  </div>
+  <button class="home" aria-label="Hold for menu">🏠<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>
 </div>
 
 <div id="big"><div></div></div>
@@ -302,6 +368,7 @@ body.sides #boost { right: calc(3vmin + var(--safe-r)); }
   <button class="btn yellow round mini" id="coursesBack" aria-label="Back to worlds">◀</button>
   <div class="title" id="courseTitle"></div>
   <div id="courseCards"></div>
+  <div class="chips" id="modeChips" role="group" aria-label="Game"></div>
 </div>
 
 <div id="pause" class="overlay" hidden>
