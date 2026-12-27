@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { buildWorld, HALF_W } from './world.js';
 import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
-import { THEMES } from './themes.js';
+import { THEMES as BASE_THEMES } from './themes.js';
+import { MORE_THEMES } from './themes2.js';
+import { COURSES, loopPoints, randomCourse, drawMap } from './courses.js';
 import { Stars, Gifts, Blocks, Balls, BalloonGates, CarWash, propSlots } from './props.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { makeFx, RainbowTrail, Skids } from './particles.js';
@@ -14,6 +16,7 @@ import { PAINTS, FINISHES, HATS, TRAILS, applyPaint, setHat, buildWorkshop } fro
 import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 
+const THEMES = ['meadow', 'beach', 'dino', 'candy', 'toys', 'sea', 'snow', 'space'].map((id) => [...BASE_THEMES, ...MORE_THEMES].find((t) => t.id === id));
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -66,7 +69,10 @@ const state = { mode: 'loading', countT: 0, finishT: 0, raceT: 0 };
 let racers = [], player = null, finishCount = 0, starCount = 0, boostCD = 0, power = null, tunnelSaid = false;
 let laps = O.laps;
 let selIdx = clamp(storage.get('car', 0), 0, VEHICLES.length - 1);
-let worldIdx = clamp(storage.get('world', 0), 0, THEMES.length - 1);
+let worldIdx = Math.max(0, THEMES.findIndex((t) => t.id === storage.get('worldId', 'meadow')));
+let courseIdx = Math.max(0, COURSES.findIndex((c) => c.id === (params.get('course') || storage.get('course', 'home'))));
+let surpriseSeed = +(params.get('seed') || 0) || Math.floor(Math.random() * 1e6);
+const coursePoints = (c, theme) => (c.loop ? loopPoints(c.loop) : c.id === 'surprise' ? randomCourse(surpriseSeed) : theme.track);
 let loadedTheme = null, headlamp = null;
 let T = 0, last = performance.now(), paused = false;
 const tmpP = {}, proj = {};
@@ -126,8 +132,9 @@ const baseFov = () => (innerWidth / innerHeight < 1 ? 78 : 60);
 // ---------------------------------------------------------------- worlds
 async function loadWorld(i, withScreen = true) {
   const theme = THEMES[i];
-  worldIdx = i; storage.set('world', i);
-  const key = `${theme.id}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
+  worldIdx = i; storage.set('worldId', theme.id);
+  const course = COURSES[courseIdx];
+  const key = `${theme.id}|${course.id}${course.id === 'surprise' ? surpriseSeed : ''}|${O.time}|${O.weather}|${O.mirror}|${gfxPick === 'auto' ? 'auto' : tier.name}`;
   if (loadedTheme === key) return;
   if (withScreen) {
     showScreen('loading');
@@ -137,7 +144,7 @@ async function loadWorld(i, withScreen = true) {
   clearRacers();
   if (world) world.dispose();
   scene.environment?.dispose();
-  world = buildWorld(renderer, scene, theme, tier, O);
+  world = buildWorld(renderer, scene, theme, tier, { ...O, points: course.id === 'home' ? null : coursePoints(course, theme) });
   post.setLook(world.atm);
   // a real light for the player's headlamps, only where it is dark
   if (headlamp) { scene.remove(headlamp, headlamp.target); headlamp.dispose(); headlamp = null; }
@@ -1181,7 +1188,7 @@ function selectCar(i, speak = true) {
 
 // ---------------------------------------------------------------- UI helpers
 function showScreen(id) {
-  for (const s of ['loading', 'title', 'select', 'worlds', 'hud', 'finish']) $(s).classList.toggle('on', s === id);
+  for (const s of ['loading', 'title', 'select', 'worlds', 'courses', 'hud', 'finish']) $(s).classList.toggle('on', s === id);
 }
 function bigText(text, cls = '') {
   const el = $('big').firstElementChild;
@@ -1206,9 +1213,16 @@ function buildWorldCards() {
   THEMES.forEach((t, i) => {
     const b = document.createElement('button');
     b.style.setProperty('--card', t.card);
-    b.innerHTML = `<span class="em">${t.emoji}</span><span class="nm">${t.name}</span>`;
+    b.innerHTML = `<img alt="" src="img/${t.id}.jpg" loading="lazy"><span class="nm">${t.emoji} ${t.name}</span>`;
+    b.querySelector('img').addEventListener('error', (e) => { e.target.style.display = 'none'; });
     b.addEventListener('click', () => pickWorld(i));
     box.appendChild(b);
+  });
+  COURSES.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<canvas width="240" height="180"></canvas><span class="nm">${c.name}</span>`;
+    b.addEventListener('click', () => pickCourse(i));
+    $('courseCards').appendChild(b);
   });
   const chips = (el, table, k, say) => {
     for (const [id, v] of Object.entries(table)) {
@@ -1296,10 +1310,34 @@ function goWorlds() {
   sound.say('Where shall we race?');
 }
 
-async function pickWorld(i) {
+function pickWorld(i) {
   sound.init(); sound.pop();
   sound.say(THEMES[i].name + '!');
-  await loadWorld(i);
+  worldIdx = i;
+  goCourses();
+}
+
+function goCourses() {
+  state.mode = 'courses';
+  const t = THEMES[worldIdx];
+  $('courses').style.setProperty('--card', t.card);
+  $('courses').style.setProperty('--photo', `url("img/${t.id}.jpg")`);
+  $('courseTitle').textContent = `${t.emoji} ${t.name}`;
+  [...$('courseCards').children].forEach((b, k) => {
+    const c = COURSES[k], cv = b.querySelector('canvas');
+    b.classList.toggle('sel', k === courseIdx);
+    if (c.id === 'surprise') { const g = cv.getContext('2d'); g.clearRect(0, 0, 240, 180); g.font = '110px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎁', 120, 98); }
+    else drawMap(cv, coursePoints(c, t), { mirror: O.mirror });
+  });
+  showScreen('courses');
+}
+
+async function pickCourse(i) {
+  sound.init(); sound.pop();
+  courseIdx = i; storage.set('course', COURSES[i].id);
+  if (COURSES[i].id === 'surprise') surpriseSeed = Math.floor(Math.random() * 1e6);
+  sound.say(COURSES[i].name + '!');
+  await loadWorld(worldIdx);
   startRace();
 }
 
@@ -1406,16 +1444,17 @@ function bindInput() {
     if (k === 'arrowup' || k === 'w' || k === 'shift' || k === 'b') playerBoost();
     if (state.mode === 'select' && k === 'arrowleft') selectCar(selIdx - 1);
     if (state.mode === 'select' && k === 'arrowright') selectCar(selIdx + 1);
-    if (state.mode === 'worlds' && ['1', '2', '3', '4'].includes(k)) pickWorld(+k - 1);
+    if (/^[1-8]$/.test(k)) { if (state.mode === 'worlds') { pickWorld(+k - 1); return; } if (state.mode === 'courses') { pickCourse(+k - 1); return; } }
     if (k === 'enter') {
       if (state.mode === 'title') $('playBtn').click();
       else if (state.mode === 'select') $('goBtn').click();
       else if (state.mode === 'worlds') pickWorld(worldIdx);
+      else if (state.mode === 'courses') pickCourse(courseIdx);
     }
     if (k === 'escape' && !$('options').hidden) { closeOptions(); return; }
     if (k === 'escape' && state.mode === 'race') { setPitStop(!pitStop); return; }
     if (k === 'c' && state.mode === 'race') $('camBtn').click();
-    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds'].includes(state.mode)) goSelect();
+    if (k === 'escape' && ['race', 'countdown', 'finish', 'podium', 'worlds', 'courses'].includes(state.mode)) { if (state.mode === 'courses') goWorlds(); else goSelect(); }
   });
   addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
@@ -1436,6 +1475,7 @@ function bindInput() {
   $('nextBtn').addEventListener('click', () => { sound.init(); selectCar(selIdx + 1); });
   $('goBtn').addEventListener('click', () => { sound.init(); sound.pop(); goWorlds(); });
   $('worldsBack').addEventListener('click', () => { sound.pop(); goSelect(); });
+  $('coursesBack').addEventListener('click', () => { sound.pop(); goWorlds(); });
   $('againBtn').addEventListener('click', async () => { sound.pop(); await loadWorld(worldIdx); startRace(); });
   $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
   $('worldsBtn').addEventListener('click', () => { sound.pop(); goSelect(); goWorlds(); });
@@ -1540,6 +1580,7 @@ function pollPad() {
     } else if (state.mode === 'title') { if (hit('a') || hit('s')) $('playBtn').click(); }
     else if (state.mode === 'select') { if (hit('l')) selectCar(selIdx - 1); if (hit('r')) selectCar(selIdx + 1); if (hit('a') || hit('s')) goWorlds(); }
     else if (state.mode === 'worlds') { if (hit('l') || hit('r')) { worldIdx = (worldIdx + (now.r ? 1 : THEMES.length - 1)) % THEMES.length; goWorlds(); } if (hit('a')) pickWorld(worldIdx); if (hit('x')) goSelect(); }
+    else if (state.mode === 'courses') { if (hit('l') || hit('r')) { courseIdx = (courseIdx + (now.r ? 1 : COURSES.length - 1)) % COURSES.length; goCourses(); } if (hit('a')) pickCourse(courseIdx); if (hit('x')) goWorlds(); }
     else if (state.mode === 'podium') { if (hit('a')) $('againBtn').click(); if (hit('x')) $('carsBtn').click(); }
   }
 }
@@ -1579,7 +1620,7 @@ function frame(now) {
 }
 
 function render() {
-  const indoors = state.mode === 'select' || state.mode === 'worlds' || state.mode === 'podium';
+  const indoors = state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses' || state.mode === 'podium';
   if (state.mode === 'loading') return;
   const atm = indoors ? show.atm : world.atm;
   if (post.atm !== atm) { post.atm = atm; post.setLook(atm); }
@@ -1590,7 +1631,7 @@ function render() {
 }
 
 function update(dt) {
-  if (state.mode === 'select' || state.mode === 'worlds') { updateShowroom(dt); return; }
+  if (state.mode === 'select' || state.mode === 'worlds' || state.mode === 'courses') { updateShowroom(dt); return; }
   if (state.mode === 'podium') { updatePodium(dt); return; }
   if (state.mode === 'loading') return;
 
@@ -1705,7 +1746,7 @@ window.NS = {
   get state() { return state; }, get racers() { return racers; }, get player() { return player; },
   get track() { return track; }, get stars() { return starCount; }, get power() { return power; }, sound, VEHICLES, THEMES,
   startRace: (id) => { const i = VEHICLES.findIndex((v) => v.id === id); if (i >= 0) selIdx = i; startRace(); },
-  loadWorld: (id) => loadWorld(THEMES.findIndex((t) => t.id === id), false),
+  loadWorld: (id, course) => { if (course) courseIdx = COURSES.findIndex((c) => c.id === course); return loadWorld(THEMES.findIndex((t) => t.id === id), false); }, COURSES, pickWorld,
   goSelect, goTitle, goWorlds, honk: playerHonk, boost: playerBoost, givePower, input, showPodium,
   sim(seconds, step = 1 / 60, draw = true) { for (let t = 0; t < seconds; t += step) { T += step; update(step); } if (draw) render(); },
   setLaps(n) { laps = n; }, O, setOption, setTab, looks, dress,

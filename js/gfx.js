@@ -130,6 +130,12 @@ export function atmosphere(theme, time = 'day', weather = 'clear') {
     glow: 1, wet: 0,
   };
   if (theme.space) { a.time = 'space'; a.night = true; a.stars = 1; return a; }
+  if (theme.under) { // beneath the waves the weather never changes, only the light
+    a.weather = 'clear'; a.cover = 9;
+    if (time === 'sunset') { a.top = col('#e58a8a'); a.mid.lerp(col('#7a5aa8'), 0.55); a.bottom.lerp(col('#2f3f86'), 0.4); a.fog.lerp(col('#6a5aa6'), 0.55); a.light = col('#ffc09a'); a.sunCol = col('#ffb27a'); a.hemiInt *= 0.9; }
+    if (time === 'night') { a.night = true; a.top = col('#0c3f74'); a.mid = col('#07305e'); a.bottom = col('#041c40'); a.fog = col('#08315f'); a.light = col('#7fc4ff'); a.lightInt = 1.8; a.hemiSky = col('#3f8fd0'); a.hemiGround = col('#16306a'); a.hemiInt = 1.0; a.env = 0.45; a.sunCol = col('#6fb4ff'); a.exposure *= 1.1; a.glow = 1.5; }
+    return a;
+  }
   if (time === 'sunset') {
     a.sunDir = dirFrom(theme.sunsetAz ?? 1.95, 0.27);
     a.top = mix('#33539f', s.top, 0.3); a.mid = mix('#ff9d63', s.mid, 0.12); a.bottom = mix('#ffd49a', s.bottom, 0.15);

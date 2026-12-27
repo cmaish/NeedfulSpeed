@@ -7,7 +7,7 @@ import { mulberry32, clamp, lerp, smoothstep, noise2, fbm } from './util.js';
 const V3 = THREE.Vector3;
 const col = (h) => new THREE.Color(h);
 // drifting cloud shadows, shared by ground, grass and road
-const CLOUD_GLSL = `float cloudShade(vec2 p){ float n = texture2D(uNoise, p * 0.0021 + uTime * vec2(0.0042, 0.0016)).r * 0.7 + texture2D(uNoise, p * 0.0063 + uTime * vec2(0.006, 0.002)).g * 0.3; return 1.0 - uCloud * smoothstep(0.5, 0.66, n); }`;
+const CLOUD_GLSL = `float cloudShade(vec2 p){ if (uCloud < 0.0) { vec2 w = (texture2D(uNoise, p * 0.02 + uTime * 0.011).rg - 0.5) * 5.0; float c = 1.0 - abs(texture2D(uNoise, (p + w) * 0.043 + uTime * vec2(0.012, 0.007)).g + texture2D(uNoise, (p - w) * 0.047 - uTime * vec2(0.009, 0.013)).g - 1.0) * 3.2; return mix(0.92, 0.62 + 1.9 * pow(max(c, 0.0), 3.5), smoothstep(210.0, 50.0, distance(cameraPosition.xz, p))); } float n = texture2D(uNoise, p * 0.0021 + uTime * vec2(0.0042, 0.0016)).r * 0.7 + texture2D(uNoise, p * 0.0063 + uTime * vec2(0.006, 0.002)).g * 0.3; return 1.0 - uCloud * smoothstep(0.5, 0.66, n); }`;
 
 // ---------------------------------------------------------------- height field shared by CPU and GPU
 export class Grid {
@@ -110,9 +110,9 @@ export function makeGrass(grid, count, o = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uH: { value: grid.tex }, uC: { value: grid.colTex }, uGrid: { value: grid.vec }, uCtr: ctr, uSize: { value: size }, uTime: U.time, uWindK: U.wind,
-      uNoise: { value: noiseTexture() }, uCloud: U.cloud, uTall: { value: o.tall ?? 1 }, uRoot: { value: o.root ?? 0.5 }, uTip: { value: col(o.tip || '#e8ff9a') }, uAlt: { value: col(o.alt || '#c9d85a') },
+      uNoise: { value: noiseTexture() }, uCloud: U.cloud, uTall: { value: o.tall ?? 1 }, uRoot: { value: o.root ?? 0.5 }, uTint: { value: new THREE.Vector4(...col(o.tint || '#fff').toArray(), o.tint ? 0.85 : 0) }, uTip: { value: col(o.tip || '#e8ff9a') }, uAlt: { value: col(o.alt || '#c9d85a') },
     });
-    sh.vertexShader = `attribute vec4 aTuft, aRnd; attribute vec2 aOff; uniform sampler2D uC, uNoise; uniform vec2 uCtr; uniform float uSize, uTime, uTall, uWindK, uRoot; uniform vec3 uTip, uAlt;
+    sh.vertexShader = `attribute vec4 aTuft, aRnd; attribute vec2 aOff; uniform sampler2D uC, uNoise; uniform vec2 uCtr; uniform float uSize, uTime, uTall, uWindK, uRoot; uniform vec3 uTip, uAlt; uniform vec4 uTint;
       varying vec3 vGrass; varying float vCS; uniform float uCloud; ${CLOUD_GLSL} ${GRID_GLSL}\n` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', `
@@ -132,7 +132,7 @@ export function makeGrass(grid, count, o = {}) {
         transformed.xz += dir * position.x * 0.135 * near + bend * t * t * hs * 0.6;
         transformed.y += t * hs * (1.0 - 0.18 * dot(bend, bend) * t);
         if (hs < 0.07) transformed = vec3(0.0, -1e5, 0.0);
-        vec3 gc = texelFetch(uC, ivec2((xz - uGrid.xy) / uGrid.z + 0.5), 0).rgb;
+        vec3 gc = texelFetch(uC, ivec2((xz - uGrid.xy) / uGrid.z + 0.5), 0).rgb; gc = mix(gc, uTint.rgb, uTint.a);
         float shine = max(0.0, gust - 0.5) * 0.7; vCS = cloudShade(xz);
         vGrass = mix(gc * uRoot, mix(gc * 1.12, mix(uTip, uAlt, aRnd.x) * 0.62, 0.26 + shine + clump * 0.12), t * (0.55 + 0.45 * t)) * (0.86 + aRnd.w * 0.28);`);
     sh.fragmentShader = 'varying vec3 vGrass; varying float vCS;\n' + sh.fragmentShader

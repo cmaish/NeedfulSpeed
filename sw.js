@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v5';
+const VERSION = 'needful-speed-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const ASSETS = [
   './js/garage.js', './js/gfx.js', './js/options.js',
   './js/nature.js',
   './js/ambient.js',
-  './js/themes.js',
+  './js/themes.js', './js/themes2.js', './js/courses.js',
   './js/props.js',
   './js/post.js',
   './js/vehicles.js',
@@ -19,6 +19,8 @@ const ASSETS = [
   './js/textures.js',
   './js/geo.js',
   './js/util.js',
+  './img/meadow.jpg', './img/beach.jpg', './img/dino.jpg', './img/candy.jpg',
+  './img/toys.jpg', './img/sea.jpg', './img/snow.jpg', './img/space.jpg',
   './fonts/fredoka-600.woff2',
   './fonts/fredoka-700.woff2',
   './icons/icon-192.png',

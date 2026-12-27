@@ -5,6 +5,46 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // Original music: one loop per world (8 bars of eighth notes each).
 const MAJ = [0, 4, 7], MIN = [0, 3, 7];
 const TUNES = {
+  beach: {
+    bpm: 122, lead: 'pluck', drums: 'shaker',
+    root: [48, 53, 55, 48, 45, 50, 55, 48], chord: [MAJ, MAJ, MAJ, MAJ, MIN, MIN, MAJ, MAJ],
+    mel: [
+      [79, null, 76, 79, null, 76, 79, 81], [81, null, 77, 81, null, 77, 81, null],
+      [83, null, 79, 83, null, 81, 79, 77], [76, null, 79, null, 84, null, null, null],
+      [84, 81, null, 76, 81, null, 76, null], [81, 77, null, 74, 77, null, 81, null],
+      [79, null, 77, 74, null, 77, 79, 83], [84, null, 79, 76, 72, null, null, null],
+    ],
+  },
+  dino: {
+    bpm: 116, lead: 'synth', drums: 'tribal',
+    root: [45, 45, 43, 45, 41, 43, 45, 45], chord: [MIN, MIN, MAJ, MIN, MAJ, MAJ, MIN, MIN],
+    mel: [
+      [69, null, 69, 72, null, 69, 76, null], [74, 72, 69, null, 67, null, 69, null],
+      [67, null, 67, 71, null, 67, 74, null], [72, 71, 69, null, 64, null, 69, null],
+      [72, null, 77, null, 76, 72, 69, null], [71, null, 74, null, 79, 74, 71, null],
+      [76, null, 81, null, 79, 76, 74, 72], [69, null, null, 64, 69, null, null, null],
+    ],
+  },
+  toys: {
+    bpm: 140, lead: 'bell', drums: 'pop',
+    root: [48, 45, 50, 43, 52, 45, 50, 43], chord: [MAJ, MIN, MIN, MAJ, MIN, MIN, MIN, MAJ],
+    mel: [
+      [72, 76, 79, 76, 84, null, 79, null], [81, 79, 76, null, 72, null, 76, null],
+      [74, 77, 81, 77, 86, null, 81, null], [83, 81, 79, null, 74, null, 71, null],
+      [76, null, 79, 83, 88, null, 83, 79], [81, null, 84, 81, 76, null, 72, null],
+      [77, 81, 77, 74, 77, null, 81, null], [79, 77, 74, 71, 72, null, 79, null],
+    ],
+  },
+  sea: {
+    bpm: 96, lead: 'bell', drums: 'soft', arp: true,
+    root: [53, 50, 46, 48, 53, 57, 46, 48], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
+    mel: [
+      [77, null, 81, null, 84, null, 81, null], [77, null, null, 74, 77, null, null, null],
+      [74, null, 77, null, 82, null, 77, null], [79, null, null, 76, 79, null, null, null],
+      [84, null, 81, null, 77, null, 81, null], [84, null, null, 88, 84, null, 81, null],
+      [82, null, 77, null, 74, null, 77, null], [79, null, 76, null, 72, null, null, null],
+    ],
+  },
   meadow: {
     bpm: 132, lead: 'pluck', drums: 'pop',
     root: [48, 45, 41, 43, 48, 45, 41, 48], chord: [MAJ, MIN, MAJ, MAJ, MAJ, MIN, MAJ, MAJ],
@@ -365,6 +405,12 @@ export class Sound {
     if (!T.arp && (i === 2 || i === 6)) for (const v of chord) this.tone({ type: 'triangle', f: midi(root + 12 + v), t, dur: 0.07, rel: 0.08, vol: 0.06, dest: d });
     if (i === 0 || i === 4) this.tone({ type: 'sine', f: 150, f2: 45, t, dur: 0.12, rel: 0.04, vol: T.drums === 'soft' ? 0.3 : 0.5, dest: d });
     if (T.drums !== 'soft' && (i === 2 || i === 6)) this.noise({ t, dur: 0.12, f: 1800, q: 0.7, vol: 0.12, dest: d });
+    if (T.drums === 'tribal') {
+      // log drums and rattles
+      const f = [0, 1.5, 1.2, 0, 1, 1.5, 0, 1.2][i];
+      if (f) this.tone({ type: 'sine', f: 150 * f, f2: 92 * f, t, dur: 0.1, rel: 0.06, vol: 0.3, dest: d });
+    }
+    if (T.drums === 'shaker') this.noise({ t, dur: 0.06, ft: 'highpass', f: 5200, vol: [0.13, 0.04, 0.07, 0.1][i % 4], dest: d });
     if (T.drums === 'bells') {
       // sleigh bells
       this.noise({ t, dur: 0.09, ft: 'bandpass', f: 7500, q: 3, vol: i % 2 ? 0.07 : 0.12, dest: d });

@@ -1,4 +1,4 @@
-// The three worlds. Each one has its own track, palette and scenery.
+// The first four worlds: meadow, candy, snow and space. Each has its own track, palette and scenery.
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { makeButterflies, makeFireflies } from './ambient.js';
@@ -6,7 +6,7 @@ import { makeButterflies, makeFireflies } from './ambient.js';
 const C = (h) => new THREE.Color(h);
 
 // ------------------------------------------------------------------ shared bits
-function flowers(W, palette, count = 110, scale = [1.6, 2.6]) {
+export function flowers(W, palette, count = 110, scale = [1.6, 2.6]) {
   const { R, part, mergeParts, instanced, vcMat, heightAt, trackDist, randSpot, addWind } = W;
   const ico = new THREE.IcosahedronGeometry(1, 0);
   const stem = mergeParts([
@@ -35,7 +35,7 @@ function flowers(W, palette, count = 110, scale = [1.6, 2.6]) {
   instanced(petals, addWind(vcMat({ roughness: 0.6 }), 0.12, 0.1, 2.2), fl, { shadow: false, chunk: 150 });
 }
 
-function tufts(W, cols, count = 2000) {
+export function tufts(W, cols, count = 2000) {
   if (W.tier.grass) return; // the grass field does this job on better machines
   const { R, part, mergeParts, instanced, vcMat, heightAt, randSpot, addWind } = W;
   const tuft = mergeParts([
@@ -51,7 +51,7 @@ function tufts(W, cols, count = 2000) {
   instanced(tuft, addWind(vcMat({ roughness: 1 }), 0.18, 0.0, 2.6), tl, { shadow: false, chunk: 150 });
 }
 
-function forestRing(W, lists, types, count = 260) {
+export function forestRing(W, lists, types, count = 260) {
   const { R, heightAt, free, cx, cz } = W;
   for (let k = 0; k < count; k++) {
     const a = R.range(0, Math.PI * 2), r = R.range(250, 420);
@@ -60,21 +60,21 @@ function forestRing(W, lists, types, count = 260) {
     lists[R.next() < 0.7 ? types[0] : types[1]].push({ x, y: heightAt(x, z) - 0.3, z, ry: R.range(0, 6.28), s: R.range(1.6, 2.8), c: tint(R) });
   }
 }
-function boulders(W, count, base, moss, smin = 0.6, smax = 2.4) {
+export function boulders(W, count, base, moss, smin = 0.6, smax = 2.4) {
   const { R } = W;
   W.rocks(W.scatter(count, 13.5, 90, 2, (x, z, y) => { const s = R.range(smin, smax); return { x, y: y + s * 0.15, z, ry: R.range(0, 6), rx: R.range(-0.2, 0.2), s: [s * R.range(1, 1.4), s * R.range(0.8, 1.1), s * R.range(0.9, 1.3)] }; }), base, moss);
 }
 // butterflies by day, fireflies by night
-function butterflies(W, n, cols = ['#ffb32e', '#ff6fb0', '#5fb8ff', '#fff2a8', '#b98cff'], glow = '#d8ff6a') {
+export function butterflies(W, n, cols = ['#ffb32e', '#ff6fb0', '#5fb8ff', '#fff2a8', '#b98cff'], glow = '#d8ff6a') {
   const spots = [];
   for (let k = 0; k < n; k++) { const s = W.randSpot(11, 34, 1); if (s) spots.push([s[0], Math.max(W.heightAt(s[0], s[1]), W.WATER_Y), s[1]]); }
   if (!spots.length) return;
   if (W.night) W.add(makeFireflies(spots.concat(spots.map((s) => [s[0] + 5, s[1] + 0.6, s[2] - 4])), glow));
   else if (W.atm.weather !== 'rain') W.add(makeButterflies(spots, cols));
 }
-const tint = (R) => { const v = R.range(0.86, 1.06); return new THREE.Color(v, R.range(0.9, 1.05), v); };
+export const tint = (R) => { const v = R.range(0.86, 1.06); return new THREE.Color(v, R.range(0.9, 1.05), v); };
 
-function addTrees(W, lists, specs) {
+export function addTrees(W, lists, specs) {
   const { R, randSpot, heightAt } = W;
   for (const [type, n, minT, maxT, sMin, sMax] of specs) {
     for (let k = 0; k < n; k++) {
@@ -84,9 +84,9 @@ function addTrees(W, lists, specs) {
   }
 }
 
-const windowMat = (W) => (W.night ? new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc66b').multiplyScalar(2.6), toneMapped: false }) : new THREE.MeshStandardMaterial({ color: '#bfe9ff', roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }));
+export const windowMat = (W) => (W.night ? new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc66b').multiplyScalar(2.6), toneMapped: false }) : new THREE.MeshStandardMaterial({ color: '#bfe9ff', roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 }));
 // gable roof: length 1 along x, base at y=0, ridge at y=1, half-depth 1 along z
-function prism() {
+export function prism() {
   const g = new THREE.CylinderGeometry(1, 1, 1, 3, 1);
   g.rotateZ(Math.PI / 2); g.rotateX(-Math.PI / 2);
   g.translate(0, 0.5, 0); g.scale(1, 1 / 1.5, 1 / 0.866);
@@ -94,7 +94,7 @@ function prism() {
 }
 
 // little critters going round a lake
-function lakeLife(W, geo, count, y, scale, spin = false) {
+export function lakeLife(W, geo, count, y, scale, spin = false) {
   const { lake, add, vcMat, R } = W;
   if (!lake) return;
   const list = Array.from({ length: count }, (_, k) => ({ r: Math.min(lake.r - 3, 5 + k * 2.6), a: R.range(0, 6.28), sp: R.range(0.08, 0.2) * (k % 2 ? 1 : -1) }));

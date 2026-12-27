@@ -1,6 +1,7 @@
 // The racing world: track maths, sky, lighting, terrain and the shared
 // race furniture. Each theme (themes.js) supplies a track layout, a palette
 // and its own scenery through `decorate(W)`.
+import { placeFeatures } from './courses.js';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, wrapAngle, fbm, noise2, Rand } from './util.js';
 import * as TX from './textures.js';
@@ -172,10 +173,12 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   const group = new THREE.Group();
   scene.add(group);
   const add = (o) => { group.add(o); return o; };
-  const track = new Track(opts.mirror ? theme.track.map(([x, y, z]) => [x, y, -z]) : theme.track);
-  track.ramps = theme.ramps.map((s) => ({ s, len: 9, h: 1.7 }));
-  track.boosts = theme.boosts.map((s) => ({ s, len: 7, halfW: HALF_W - 0.3, lat: 0 }));
-  track.tunnels = theme.tunnel ? [{ s0: theme.tunnel[0], s1: theme.tunnel[1] }] : [];
+  const points = opts.points || theme.track;
+  const track = new Track(opts.mirror ? points.map(([x, y, z]) => [x, y, -z]) : points);
+  const spots = opts.points || !theme.ramps ? placeFeatures(track, theme) : theme;
+  track.ramps = spots.ramps.map((s) => ({ s, len: 9, h: 1.7 }));
+  track.boosts = spots.boosts.map((s) => ({ s, len: 7, halfW: HALF_W - 0.3, lat: 0 }));
+  track.tunnels = spots.tunnel ? [{ s0: spots.tunnel[0], s1: spots.tunnel[1] }] : [];
   const hash = new TrackHash(track);
   const R = new Rand(theme.seed || 2024);
   const L = track.length, N = track.N;
@@ -220,7 +223,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   // --- sky, fog, lights
   U.sunDir.value.copy(atm.sunDir); U.sunCol.value.copy(atm.sunCol);
   U.wind.value = atm.weather === 'rain' ? 1.9 : 1;
-  U.cloud.value = theme.space ? 0 : atm.weather === 'clear' ? (night ? 0.2 : 0.42) : 0.12;
+  U.cloud.value = theme.under ? -1 : theme.space ? 0 : atm.weather === 'clear' ? (night ? 0.2 : 0.42) : 0.12;
   const sky = add(makeSkyDome(1800, atm, !!theme.space));
   const starField = atm.stars > 0 ? add(makeStars(new Rand(5), atm.stars, theme.space ? 4200 : 2600)) : null;
   scene.fog = theme.space ? new THREE.Fog(theme.sky.fog, theme.fogNear, theme.fogFar) : new THREE.FogExp2(atm.fog, atm.density);
@@ -275,7 +278,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
         dl = Math.hypot(x - lake.x, z - lake.z) + noise2(x * 0.08, z * 0.08) * 4;
         if (dl < lake.r + 12) h = lerp(h, -4.2, smoothstep(lake.r + 12, lake.r - 4, dl));
       }
-      if (theme.shape) h = theme.shape(h, x, z, q.d, { cx, cz, avgR });
+      if (theme.shape) h = theme.shape(h, x, z, q.d, { cx, cz, avgR, inside: inside(x, z) });
       tp.setY(vi, h);
       road[vi] = Math.min(q.d, 46);
       const mixN = fbm(x * 0.025, z * 0.025, 3) * (G.patchy ? 4 : 1.6) + 0.5;
@@ -284,7 +287,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
       tcol[vi * 3] = c.r; tcol[vi * 3 + 1] = c.g; tcol[vi * 3 + 2] = c.b;
       const k = vi * 4;
       grid.data[k] = h; grid.data[k + 1] = road[vi];
-      grid.data[k + 2] = smoothstep(WATER_Y + 1.6, WATER_Y + 2.6, h) * (1 - smoothstep(48, 80, h)) * (theme.grassWhere ? theme.grassWhere(x, z, h) : 1);
+      grid.data[k + 2] = smoothstep(WATER_Y + 1.6, WATER_Y + 2.6, h) * (1 - smoothstep(48, 80, h)) * (theme.grassWhere ? theme.grassWhere(x, z, h, inside(x, z)) : 1);
       c.convertLinearToSRGB();
       grid.rgb[k] = c.r * 255; grid.rgb[k + 1] = c.g * 255; grid.rgb[k + 2] = c.b * 255; grid.rgb[k + 3] = 255;
     }
@@ -925,7 +928,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   // --- grass, falling weather and birds
   let grass = null, weather = null;
   if (tier.grass && !theme.space && theme.grass !== false) grass = add(makeGrass(grid, tier.grass, { ...(theme.grass || {}), wet: atm.wet }));
-  const falling = atm.weather === 'rain' ? 'rain' : atm.weather === 'snow' || (theme.snowfall && !theme.space) ? 'snow' : null;
+  const falling = theme.under ? null : atm.weather === 'rain' ? 'rain' : atm.weather === 'snow' || (theme.snowfall && !theme.space) ? 'snow' : null;
   if (falling) { weather = makeWeather(falling, quality.low ? 0.4 : 1, night); add(weather.group); }
   if (!theme.space && !night && atm.weather !== 'rain' && theme.birds !== false) add(makeBirds(cx, 42, cz, avgR * 0.9, 27, theme.birds || '#39415c'));
 
