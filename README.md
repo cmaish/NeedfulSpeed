@@ -77,9 +77,12 @@ and they work in every game:
 tiny cars · huge cars · pancakes · stretchy cars · monster wheels · giant eyes · moon jumps · boing boing ·
 toot toot (a very rude boost) · confetti horn · bubbles · disco (it gets dark, with mirror balls and coloured lights)
 
-## Four games
+## Five games
 
 - 🏁 **Race** – first over the line, with a podium at the end.
+- 🎰 **Crazy Race** – a race where a big reel keeps spinning and something daft happens to *everybody*: giant cars, teeny
+  cars, pancakes, moon jumps, disco, upside down, back to front, raining rubber ducks, rolling giant donuts, star showers,
+  pie fights, everybody flying, or everyone suddenly swapping places.
 - ⭐ **Star Hunt** – 75 seconds to grab as many stars as you can. Giant ones count as five.
 - 🎈 **Balloon Party** – 75 seconds of popping. Golden balloons count as five.
 - 👻 **Beat the Ghost** – two laps against your own best run (or a gentle pace-setter the first time).
@@ -96,7 +99,8 @@ Star Hunt and Balloon Party have bronze, silver and gold goals. Best scores and 
 - Drive through the **? gift boxes** for a surprise power-up:
   💪 **Super Big** (your car grows and bounces everyone out of the way),
   🎈 **Fly** (balloons lift you over the track to collect sky stars),
-  🌈 **Rainbow Turbo**, and 🧲 **Star Magnet**.
+  🌈 **Rainbow Turbo**, 🧲 **Star Magnet**, 🥧 **Custard Pies** (splat the cars in front),
+  🦆 **Duck Squad** (rubber ducks sweep up every star for you) and 🌪️ **Whirlwind** (sends the others spinning).
 - Smash through **toy block towers**, kick **beach balls** down the road, pop **balloon arches** (each pop is a star)
   and drive through the **bubble car wash**.
 - Bumpers are bouncy, crashes are just *boing!*, and every race ends on a podium with a trophy or medal.
@@ -169,6 +173,7 @@ js/rears.js         what you see from behind: windows, waving friends, bumpers a
 js/garage.js        paint, finishes, hats, boost trails and the workshop
 js/dressup.js       more hats, fancy wheels, the list of horns
 js/stunts.js        loop-the-loops, the circus cannon, wobbly jellies
+js/crazy.js         Crazy Race events, ducks, donuts, pies and whirlwinds
 js/silly.js         silly switches, disco lights
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails

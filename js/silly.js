@@ -5,7 +5,7 @@ import { poolTexture } from './ambient.js';
 
 export const SILLY = [
   { id: 'tiny', emoji: '🐜', name: 'Tiny cars', size: [0.55, 0.55, 0.55] },
-  { id: 'huge', emoji: '🐘', name: 'Huge cars', size: [1.5, 1.5, 1.5] },
+  { id: 'huge', emoji: '🐘', name: 'Huge cars', size: [1.7, 1.7, 1.7] },
   { id: 'flat', emoji: '🥞', name: 'Pancakes', size: [1.25, 0.36, 1.15] },
   { id: 'tall', emoji: '🦒', name: 'Stretchy', size: [0.88, 1.75, 0.88] },
   { id: 'wheels', emoji: '🛞', name: 'Monster wheels' },
@@ -19,19 +19,31 @@ export const SILLY = [
 ];
 const NORMAL = [1, 1, 1];
 // what is switched on right now, as flags, plus the size of the cars
-export const silly = { any: false, size: NORMAL, big: 1 };
+export const silly = { any: false, size: [...NORMAL], goal: NORMAL, big: 1, party: false };
+let extra = []; const vel = [0, 0, 0];
 export function readSilly() {
-  const on = O.silly || [];
-  for (const s of SILLY) silly[s.id] = on.includes(s.id);
-  silly.any = on.length > 0; silly.size = SILLY.find((s) => s.size && silly[s.id])?.size || NORMAL;
-  silly.big = Math.cbrt(silly.size[0] * silly.size[1] * silly.size[2]);
+  const mine = O.silly || [];
+  for (const s of SILLY) silly[s.id] = mine.includes(s.id) || (s.id !== 'disco' && extra.includes(s.id));
+  silly.party = silly.disco || extra.includes('disco'); // a disco for a moment doesn't change the time of day
+  silly.any = mine.length > 0; silly.goal = (SILLY.find((s) => s.size && extra.includes(s.id)) || SILLY.find((s) => s.size && silly[s.id]))?.size || NORMAL;
+}
+// Crazy Race borrows the switches for a few seconds at a time
+export function surprise(ids) { extra = ids; readSilly(); }
+// cars wobble like jelly on their way to a new size
+export function tickSize(dt, now = false) {
+  const z = silly.size;
+  for (let i = 0; i < 3; i++) {
+    if (now) { z[i] = silly.goal[i]; vel[i] = 0; continue; }
+    vel[i] += ((silly.goal[i] - z[i]) * 95 - vel[i] * 9) * Math.min(dt, 0.03); z[i] = Math.max(0.25, z[i] + vel[i] * Math.min(dt, 0.03));
+  }
+  silly.big = Math.cbrt(z[0] * z[1] * z[2]);
 }
 export function toggleSilly(id) {
   const s = SILLY.find((x) => x.id === id), was = O.silly || [], on = !was.includes(id);
   setOption('silly', on ? [...was.filter((x) => !(s.size && SILLY.find((y) => y.id === x)?.size)), id] : was.filter((x) => x !== id));
   return on;
 }
-readSilly();
+readSilly(); tickSize(0, true);
 
 // wheels and eyes are part of the car itself, so they show in the garage too
 export function sillyLook(model) {
@@ -70,13 +82,13 @@ export class Disco {
     this.balls.frustumCulled = false; world.group.add(this.spots, this.balls);
     const L = world.lights; this.was = { h: L.hemi.color.clone(), s: L.sun.color.clone() }; this.c = new THREE.Color(); this.o = new THREE.Object3D(); this.p = {};
   }
-  update(t, s0, bpm = 120) {
+  update(t, s0, bpm = 120, bright = 1) {
     const { o, p, track, c } = this, calm = O.calm, beat = (t * bpm) / 60, pulse = calm ? 1 : 1.25 - 0.55 * (beat % 1), step = calm ? t * 0.05 : Math.floor(beat / 2) * 0.17;
     for (let i = 0; i < this.n; i++) {
       const dir = i % 2 ? 1 : -1, u = ((((i * 7.31 + t * dir * (4 + (i % 5) * 2)) % 120) + 120) % 120) - 18, s = track.wrapS(s0 + u), k = 2.6 + (i % 4) * 0.9;
       track.pointAt(s, Math.sin(t * (0.7 + (i % 3) * 0.35) + i * 2.1) * 7, p);
       o.position.set(p.x, p.y + track.rampHeight(s) + 0.12, p.z); o.rotation.set(0, p.ang, 0); o.scale.set(k, 1, k); o.updateMatrix(); this.spots.setMatrixAt(i, o.matrix);
-      this.spots.setColorAt(i, c.copy(this.cols[i]).multiplyScalar((this.world.night ? 1.9 : 1.3) * (i % 3 === Math.floor(beat) % 3 ? pulse * 1.3 : pulse * 0.8)));
+      this.spots.setColorAt(i, c.copy(this.cols[i]).multiplyScalar(bright * (this.world.night ? 1.9 : 1.3) * (i % 3 === Math.floor(beat) % 3 ? pulse * 1.3 : pulse * 0.8)));
     }
     this.at.forEach((q, i) => { o.position.set(q.x, q.y + 12.5 + Math.sin(t + i) * 0.4, q.z); o.rotation.set(0, t * 0.9 + i, 0); o.scale.setScalar(1); o.updateMatrix(); this.balls.setMatrixAt(i, o.matrix); });
     this.spots.instanceMatrix.needsUpdate = this.balls.instanceMatrix.needsUpdate = this.spots.instanceColor.needsUpdate = true;

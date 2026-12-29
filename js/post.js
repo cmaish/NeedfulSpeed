@@ -160,6 +160,7 @@ export class Post {
         flash: u(0), flashCol: u(new THREE.Vector4(1, 1, 1, 1)), shadow: u(new THREE.Vector3(1, 1, 1)), high: u(new THREE.Vector3(1, 1, 1)), rayCol: u(new THREE.Color(1, 1, 1)), px: u(new THREE.Vector2()),
       }),
     };
+    this.dim = 1; // darker while there is a disco
     this.look = { sunDir: null, sunCol: null, speed: 0, night: false };
     this.w = 2; this.h = 2;
     this.setTier(tier);
@@ -199,13 +200,14 @@ export class Post {
   setLook(a) {
     const f = this.m.final.uniforms, g = a.grade;
     f.sat.value = g.sat; f.con.value = g.con; f.vig.value = g.vig; f.shadow.value.fromArray(g.shadow); f.high.value.fromArray(g.high);
-    f.exposure.value = a.exposure; f.bloom.value = 0.55 * a.glow; f.rayCol.value.copy(a.sunCol).multiplyScalar(a.night ? 0.25 : a.time === 'sunset' ? 0.55 : 0.4);
+    this.expo = a.exposure; f.bloom.value = 0.55 * a.glow; f.rayCol.value.copy(a.sunCol).multiplyScalar(a.night ? 0.25 : a.time === 'sunset' ? 0.55 : 0.4);
     this.look.sunDir = a.sunDir; this.look.night = a.night;
     U.sunDir.value.copy(a.sunDir); setPuffLight(a);
   }
   // regions: null for the whole screen, or [{ camera, x, y, w, h }] in 0..1 for split screen
   render(scene, camera, views = null) {
     const r = this.renderer, m = this.m, f = m.final.uniforms;
+    f.exposure.value = (this.expo ?? 1) * this.dim;
     const draw = (target) => {
       r.setRenderTarget(target); r.autoClear = true;
       const px = target ? this.h : r.domElement.height;

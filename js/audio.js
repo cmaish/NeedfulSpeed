@@ -368,6 +368,7 @@ export class Sound {
     this.noise({ dur: d, f: 320, f2: 180, q: 0.9, vol: 0.16 * vol, att: 0.02 });
   }
   boing(vol = 1) { this.tone({ type: 'sine', f: 190, f2: 480, dur: 0.16, rel: 0.12, vol: 0.13 * vol, vib: [22, 34] }); }
+  splat() { this.noise({ dur: 0.3, ft: 'lowpass', f: 1400, f2: 180, vol: 0.5, att: 0.004 }); this.tone({ type: 'sine', f: 260, f2: 70, dur: 0.24, rel: 0.12, vol: 0.4 }); this.noise({ dur: 0.35, f: 900, f2: 350, q: 2, vol: 0.12, att: 0.1 }); }
   // loop-the-loop: a slide whistle up and over and down again
   loop() {
     this.tone({ type: 'sine', f: 420, f2: 1650, f3: 380, glide: 0.95, dur: 1.95, att: 0.05, rel: 0.15, vol: 0.2, vib: [7, 22] }); this.tone({ type: 'triangle', f: 210, f2: 825, f3: 190, glide: 0.95, dur: 1.95, att: 0.05, rel: 0.15, vol: 0.1 });

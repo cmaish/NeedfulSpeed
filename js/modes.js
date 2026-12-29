@@ -4,6 +4,7 @@ import { storage, clamp, lerp } from './util.js';
 
 export const MODES = {
   race: { id: 'race', emoji: '🏁', name: 'Race', say: 'Race!' },
+  crazy: { id: 'crazy', emoji: '🎰', name: 'Crazy Race', say: 'Crazy race! Anything can happen!' },
   stars: { id: 'stars', emoji: '⭐', name: 'Star Hunt', time: 75, rivals: 2, unit: '⭐', word: 'STARS', goals: [80, 150, 220], say: 'Star hunt! Grab all the stars!' },
   pop: { id: 'pop', emoji: '🎈', name: 'Balloon Party', time: 75, rivals: 2, unit: '🎈', word: 'POPS', goals: [60, 110, 160], say: 'Balloon party! Pop pop pop!' },
   ghost: { id: 'ghost', emoji: '👻', name: 'Beat the Ghost', laps: 2, rivals: 0, solo: true, say: 'Can you beat the ghost?' },
