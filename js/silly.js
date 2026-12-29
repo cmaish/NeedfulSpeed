@@ -42,7 +42,7 @@ export function sillyLook(model) {
     m._wk = k; let lift = 0;
     for (const w of m.wheels) { w.r0 ??= w.r; w.y0 ??= w.spin.parent.position.y; lift = Math.max(lift, w.r0 * (k - 1)); }
     for (const w of m.wheels) { w.r = w.r0 * k; w.spin.scale.set(k > 1 ? 1.35 : 1, k, k); w.spin.parent.position.y = w.y0 + w.r0 * (k - 1) - lift; }
-    m.tilt.position.y = lift;
+    m._lift = lift; m.tilt.position.y = lift;
   }
 }
 

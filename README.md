@@ -58,6 +58,17 @@ Tap 🏆 on the world screen for a cup: three short races in a row against the s
 big shiny trophy at the end. There are six: Sunshine, Adventure, Sweet Dreams, Moonlight, Silly Shapes and a Mystery Cup that is
 different every time. Your best trophy stays on the card, and on the shelf in the garage. Cups work with two players too.
 
+## Crazy stunts
+
+Tracks have stunts built in, and nobody can miss them or fall off:
+
+- **Loop-the-loops**: a rainbow road that goes right round and upside down, with stars to grab on the way.
+- **The circus cannon**: steer into it (right-hand side) and get fired over the track, through the hoops, onto the target.
+- **Wobbly jellies**: BOING! Up you go.
+- **Flips and barrel rolls** on big jumps, for bonus stars.
+
+Turn them off under Options → Crazy stunts.
+
 ## Silly stuff (🤪)
 
 The 🤪 button on the worlds screen, and in the pit stop, opens a board of big switches. Turn on as many as you like
@@ -157,6 +168,7 @@ js/vehicles.js, js/vehicles2.js the sixteen vehicles, faces, decals and animatio
 js/rears.js         what you see from behind: windows, waving friends, bumpers and stickers
 js/garage.js        paint, finishes, hats, boost trails and the workshop
 js/dressup.js       more hats, fancy wheels, the list of horns
+js/stunts.js        loop-the-loops, the circus cannon, wobbly jellies
 js/silly.js         silly switches, disco lights
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails

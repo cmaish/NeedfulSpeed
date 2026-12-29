@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { roundedBox, starGeo, mergeParts, part } from './geo.js';
 import { HALF_W } from './world.js';
+import { loopPoint, LOOP } from './stunts.js';
 import { Rand, clamp } from './util.js';
 
 const o3 = new THREE.Object3D();
@@ -22,7 +23,7 @@ export class Stars {
       list.push({ s: track.wrapS(s), lat, bx: p.x, by: p.y + yOff, bz: p.z, x: p.x, y: p.y + yOff, z: p.z, got: false, pop: 0, ph: Math.random() * 6, v: 1 });
       return list[list.length - 1];
     };
-    const nearRamp = (s) => track.ramps.some((r) => { const d = track.sDelta(r.s, s); return d > -26 && d < r.len + 30; });
+    const nearRamp = (s) => track.ramps.some((r) => { const d = track.sDelta(r.s, s); return d > -26 && d < r.len + 30; }) || track.stunts.some((q) => { const d = track.sDelta(q.s, s); return d > -20 && d < (q.kind === 'jelly' ? 48 : 13); });
     let k = 0;
     for (let s = 24; s < L - 62; s += hunt ? 21 : 32) {
       if (nearRamp(s) || nearRamp(s + 12)) continue;
@@ -38,6 +39,10 @@ export class Stars {
       const v = 30, vy = v * (r.h / r.len) + 4.5, g = world.theme.gravity || 32;
       const n = g < 25 ? 9 : 6, dtj = g < 25 ? 0.13 : 0.1;
       for (let j = 1; j <= n; j++) { const t = j * dtj; add(r.s + r.len + v * t, 0, r.h + vy * t - 0.5 * g * t * t + 1.1); }
+    }
+    for (const q of track.stunts) { // round the loops and over the jellies
+      if (q.kind === 'loop') for (let j = 1; j < 9; j++) { const th = (j / 9) * Math.PI * 2, p = loopPoint(track, q, th, 0, {}), a = add(q.s + (LOOP.D * j) / 9, 0), k = 1.5 / LOOP.R; a.x = a.bx = p.x - Math.sin(p.ang) * Math.sin(th) * LOOP.R * k; a.z = a.bz = p.z - Math.cos(p.ang) * Math.sin(th) * LOOP.R * k; a.y = a.by = p.y + Math.cos(th) * LOOP.R * k; }
+      if (q.kind === 'jelly') { const g = world.theme.gravity || 32, vy = g < 25 ? 17 : 20; for (let j = 1; j < 7; j++) { const t = (j / 7) * (2 * vy) / g; add(q.s + 31 * t, 0, 1.9 + vy * t - 0.5 * g * t * t); } }
     }
     for (const st of list) st.grid = st.s > L - 62; // hidden while the cars line up
     this.list = list; this.lineUp = false; this.gridK = 1;

@@ -8,6 +8,7 @@ import * as TX from './textures.js';
 import { mergeParts, part, roundedBox, sphere, cyl } from './geo.js';
 import { U, atmosphere, makeSkyDome, makeStars, makeEnvironment } from './gfx.js';
 import { Grid, groundMaterial, roadMaterial, waterMaterial, makeGrass, makeMountains, treeKit, leafMaterial, TREES, rockGeo } from './nature.js';
+import { placeStunts } from './stunts.js';
 import { makeWeather, makeBirds, poolTexture } from './ambient.js';
 
 export const ROAD_W = 16;
@@ -36,7 +37,7 @@ export class Track {
     for (let i = 0; i < N; i++) {
       this.curv[i] = wrapAngle(this.ang[(i + 8) % N] - this.ang[(i - 8 + N) % N]) / (16 * this.spacing);
     }
-    this.ramps = []; this.boosts = []; this.tunnels = [];
+    this.ramps = []; this.boosts = []; this.tunnels = []; this.stunts = [];
   }
   wrapI(i) { const N = this.N; return ((i % N) + N) % N; }
   wrapS(s) { const L = this.length; return ((s % L) + L) % L; }
@@ -111,6 +112,7 @@ export class Track {
   busy(s, pad) {
     for (const r of this.ramps) { const d = this.sDelta(r.s, s); if (d > -pad && d < r.len + pad) return true; }
     for (const b of this.boosts) if (Math.abs(this.sDelta(b.s, s)) < pad) return true;
+    for (const q of this.stunts) { const d = this.sDelta(q.a, s); if (d > -pad && d < q.b - q.a + pad) return true; if (q.land && Math.abs(this.sDelta(q.land, s)) < pad) return true; }
     return this.inTunnel(s, pad);
   }
 }
@@ -179,6 +181,7 @@ export function buildWorld(renderer, scene, theme, tier, opts = {}) {
   track.ramps = spots.ramps.map((s) => ({ s, len: 9, h: 1.7 }));
   track.boosts = spots.boosts.map((s) => ({ s, len: 7, halfW: HALF_W - 0.3, lat: 0 }));
   track.tunnels = spots.tunnel ? [{ s0: spots.tunnel[0], s1: spots.tunnel[1] }] : [];
+  if (opts.stunts !== false) track.stunts = placeStunts(track);
   const hash = new TrackHash(track);
   const R = new Rand(theme.seed || 2024);
   const L = track.length, N = track.N;

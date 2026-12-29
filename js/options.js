@@ -4,7 +4,7 @@ import { storage } from './util.js';
 export const DEFAULTS = {
   laps: 3, speed: 'zippy', help: 'lots', level: 'easy', rivals: 5, controls: 'buttons', camera: 'chase', gfx: 'auto',
   time: 'day', weather: 'clear', music: 3, sfx: 3, voice: true, calm: false, mirror: false, mode: 'race',
-  silly: [], gifts: 'some', btn: 'normal', tone: 'happy',
+  silly: [], gifts: 'some', stunts: true, btn: 'normal', tone: 'happy',
 };
 export const O = { ...DEFAULTS, ...storage.get('opts', { laps: storage.get('laps', 3), voice: storage.get('voice', true), music: storage.get('music', true) ? 3 : 0 }) };
 const subs = [];
@@ -28,6 +28,7 @@ export const SCHEMA = [
     { k: 'level', label: 'Other racers', opts: [['easy', '😊 Easy'], ['medium', '😎 Medium'], ['hard', '😈 Tricky']] },
     { k: 'rivals', label: 'How many rivals', opts: [[0, 'None'], [2, '2'], [5, '5'], [7, '7']] },
     { k: 'gifts', label: 'Surprise boxes', hint: 'Balloons, turbos, star magnets and super big cars.', opts: [['off', 'None'], ['some', 'Some'], ['lots', 'Lots!']] },
+    { k: 'stunts', label: 'Crazy stunts', hint: 'Loop-the-loops, a circus cannon and wobbly jellies.', opts: [[true, 'On'], [false, 'Off']] },
     { k: 'mirror', label: 'Mirror tracks', opts: [[false, 'Off'], [true, 'On']] },
   ] },
   { group: 'Picture and sound', items: [

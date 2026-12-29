@@ -368,6 +368,16 @@ export class Sound {
     this.noise({ dur: d, f: 320, f2: 180, q: 0.9, vol: 0.16 * vol, att: 0.02 });
   }
   boing(vol = 1) { this.tone({ type: 'sine', f: 190, f2: 480, dur: 0.16, rel: 0.12, vol: 0.13 * vol, vib: [22, 34] }); }
+  // loop-the-loop: a slide whistle up and over and down again
+  loop() {
+    this.tone({ type: 'sine', f: 420, f2: 1650, f3: 380, glide: 0.95, dur: 1.95, att: 0.05, rel: 0.15, vol: 0.2, vib: [7, 22] }); this.tone({ type: 'triangle', f: 210, f2: 825, f3: 190, glide: 0.95, dur: 1.95, att: 0.05, rel: 0.15, vol: 0.1 });
+    this.noise({ dur: 1.9, f: 500, f2: 2600, q: 0.7, vol: 0.1, att: 0.5 });
+  }
+  fuse() { this.noise({ dur: 1.15, f: 5200, q: 0.8, vol: 0.13, att: 0.05 }); for (let i = 0; i < 6; i++) this.tone({ type: 'square', f: 330 * Math.pow(1.13, i), t: 0.1 + i * 0.17, dur: 0.06, rel: 0.05, vol: 0.08, filter: ['lowpass', 2400, 1] }); }
+  cannon(vol = 1) {
+    this.tone({ type: 'sine', f: 170, f2: 32, dur: 0.6, rel: 0.25, vol: 0.75 * vol }); this.noise({ dur: 0.75, ft: 'lowpass', f: 1500, f2: 120, vol: 0.6 * vol, att: 0.004 });
+    this.tone({ type: 'sine', f: 1500, f2: 420, t: 0.25, dur: 2.3, att: 0.2, rel: 0.2, vol: 0.13 * vol, vib: [9, 16] });
+  }
   jump() { this.tone({ type: 'sine', f: 330, f2: 990, dur: 0.38, rel: 0.1, vol: 0.25 }); }
   land() {
     this.tone({ type: 'sine', f: 140, f2: 45, dur: 0.2, rel: 0.05, vol: 0.4 });
