@@ -197,6 +197,28 @@ body.two #reel.on { left: 50%; margin-left: -0.5em; top: calc(1.4vmin + var(--sa
 .custard svg { display: block; width: 100%; filter: drop-shadow(0 1vmin 0 rgba(150,90,0,0.25)); }
 @keyframes custard { 0% { transform: scale(0.1); opacity: 0; } 5% { transform: scale(1.15); opacity: 1; } 10% { transform: scale(1); } 45% { transform: translateY(6%); opacity: 1; } 100% { transform: translateY(85%) scaleY(1.25); opacity: 0; } }
 
+/* star-shaped wipe between screens */
+#wipe { position: fixed; inset: 0; z-index: 60; overflow: hidden; touch-action: none; }
+#wipe[hidden] { display: none; }
+#wipe svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wipe i { position: absolute; left: 50%; top: 50%; font-style: normal; font-size: clamp(70px, 22vmin, 200px); line-height: 1; margin: -0.5em 0 0 -0.5em; width: 1em; text-align: center; opacity: 0; transition: opacity 0.12s; }
+#wipe.shut i { opacity: 1; animation: bounce 0.3s ease-in-out infinite alternate; }
+.flyStar { position: fixed; left: 0; top: 0; z-index: 5; font-size: clamp(26px, 7vmin, 64px); line-height: 1; pointer-events: none; will-change: transform; }
+/* the name of the track, before the race */
+#intro { position: fixed; z-index: 4; left: 0; right: 0; bottom: calc(12vh + var(--safe-b)); display: flex; flex-direction: column; align-items: center; gap: 0.1em; pointer-events: none; opacity: 0; font-weight: 700; }
+#intro.on { opacity: 1; }
+#intro b { font-size: clamp(34px, 11vmin, 116px); line-height: 1.15; padding: 0.08em 0.55em; border-radius: 0.5em; background: var(--card); color: #fff; -webkit-text-stroke: 0.12em var(--ink); paint-order: stroke fill; box-shadow: 0 0.09em 0 rgba(0,0,0,0.25); outline: 0.06em solid #fff; }
+#intro span { font-size: clamp(20px, 5.4vmin, 58px); padding: 0.15em 0.9em; border-radius: 99px; background: #fff; color: var(--ink); box-shadow: 0 0.12em 0 rgba(0,0,0,0.2); }
+#intro.on b { animation: introIn 3.5s cubic-bezier(.2,1.3,.4,1) both; }
+#intro.on span { animation: introIn 3.4s 0.12s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes introIn { 0% { transform: translateX(-110vw) rotate(-6deg); } 16%, 86% { transform: none; opacity: 1; } 100% { transform: translateY(40%) scale(0.8); opacity: 0; } }
+:is(#hud, #hud2).quiet > *, #hud2.quiet .half > * { visibility: hidden; }
+/* last lap */
+#banner { position: fixed; z-index: 4; left: -6vw; right: -6vw; top: max(23vh, calc(27vmin + var(--safe-t))); height: clamp(60px, 17vmin, 170px); display: grid; place-items: center; pointer-events: none; opacity: 0; rotate: -3deg; background: conic-gradient(#fff 25%, var(--ink) 0 50%, #fff 0 75%, var(--ink) 0) 0 0 / clamp(20px, 5.7vmin, 57px) clamp(20px, 5.7vmin, 57px); }
+#banner span { font-size: clamp(38px, 12vmin, 124px); font-weight: 700; color: var(--yellow); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; text-shadow: 0 0.06em 0 var(--ink); }
+#banner.go { animation: sweep 2s cubic-bezier(.3,.9,.6,1) forwards; }
+@keyframes sweep { 0% { transform: translateX(110vw); opacity: 1; } 22% { transform: translateX(-1vw); } 74% { transform: translateX(1vw); opacity: 1; } 100% { transform: translateX(-112vw); opacity: 1; } }
+
 /* center messages */
 #big { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
 #big div { font-size: clamp(60px, 26vmin, 260px); font-weight: 700; color: #fff; -webkit-text-stroke: 0.06em var(--ink); paint-order: stroke fill; text-shadow: 0 0.06em 0 var(--ink), 0 0.12em 0.3em rgba(0,0,0,0.3); }
@@ -263,9 +285,9 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
 #worldCards button.sel, #courseCards button.sel { outline-color: var(--yellow); outline-width: 1.2vmin; outline-offset: -1.2vmin; }
 #worldCards img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 #worldCards .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6em 0.4em 0.55em; background: linear-gradient(transparent, rgba(20,16,60,0.62)); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; white-space: normal; line-height: 1.05; }
-#courseCards button { background: rgba(255,255,255,0.93); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#courseCards button { background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #courseCards canvas { flex: 1 1 0; min-height: 0; width: 88%; object-fit: contain; margin-top: 1vmin; pointer-events: none; }
-#courseCards .nm { padding: 0 0.3em 0.75em; }
+#courseCards .nm { padding: 0 0.3em 0.7em; -webkit-text-stroke: 0.16em var(--ink); paint-order: stroke fill; }
 #worldsBack, #coursesBack, #drawBack, #cupsBack { position: absolute; top: calc(3vmin + var(--safe-t)); left: calc(3vmin + var(--safe-l)); z-index: 1; }
 @media (min-aspect-ratio: 17/10) { #worldCards, #courseCards { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); max-width: 1900px; } }
 #cupsBtn { position: absolute; top: calc(3vmin + var(--safe-t)); right: calc(3vmin + var(--safe-r)); z-index: 1; animation: nudge 2.4s ease-in-out infinite; }
@@ -408,6 +430,9 @@ body.sides #hud2 .half .boost { left: auto; right: calc(3vmin + var(--safe-r)); 
   <button class="home" aria-label="Hold for menu">🏠<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>
 </div>
 
+<div id="intro" aria-hidden="true"></div>
+<div id="banner" aria-hidden="true"><span></span></div>
+<div id="wipe" hidden aria-hidden="true"><svg><path fill-rule="evenodd"/><path fill-rule="evenodd"/></svg><i></i></div>
 <div id="big"><div></div></div>
 <div id="toast"><span></span></div>
 

@@ -174,6 +174,8 @@ js/garage.js        paint, finishes, hats, boost trails and the workshop
 js/dressup.js       more hats, fancy wheels, the list of horns
 js/stunts.js        loop-the-loops, the circus cannon, wobbly jellies
 js/crazy.js         Crazy Race events, ducks, donuts, pies and whirlwinds
+js/podium.js        the winners' stage
+js/polish.js        the star-shaped wipe between screens, stars that fly to the score
 js/silly.js         silly switches, disco lights
 js/options.js       saved options
 js/particles.js     smoke, sparkles, confetti, fireworks, boost trails

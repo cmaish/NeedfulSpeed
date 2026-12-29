@@ -1,7 +1,7 @@
 // Needful Speed — game flow, driving, AI, power-ups, cameras, UI.
 import * as THREE from 'three';
 import { buildWorld, HALF_W } from './world.js';
-import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment, makeSkyDome } from './gfx.js';
+import { TIERS, TIMES, WEATHERS, U, atmosphere, makeEnvironment } from './gfx.js';
 import { THEMES as BASE_THEMES } from './themes.js';
 import { MORE_THEMES } from './themes2.js';
 import { THEMES3 } from './themes3.js';
@@ -21,6 +21,8 @@ import * as TX from './textures.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rnd, storage, smoothstep, isTouch, easeOutBack } from './util.js';
 import { silly, readSilly, sillyLook, buildSilly, syncSilly, Disco, surprise, tickSize } from './silly.js';
 import { Toys, CrazyShow } from './crazy.js';
+import { buildStage, STEPS } from './podium.js';
+import { wipe, wiping, flyStar } from './polish.js';
 import { CUPS, CupRun, trophies, TROPHY, buildTrophy, buildShelf } from './cups.js';
 import { WHEELS, HORNS, setWheels } from './dressup.js';
 import { Stunts, guide, loopPoint, flightPoint, LOOP, CANNON } from './stunts.js';
@@ -163,6 +165,7 @@ const backOff = () => lerp(1.25, 1, smoothstep(0.55, 1.05, viewAspect()));
 // ---------------------------------------------------------------- worlds
 // a cup in progress, or nothing
 let cup = null;
+const wipeTo = (fn) => wipe($('wipe'), VEHICLES[picks[0]].emoji, fn, paused);
 async function loadWorld(i, withScreen = true) {
   const theme = THEMES[i], sky = { time: silly.disco ? 'night' : cup?.round.time || O.time, weather: O.weather };
   worldIdx = i; storage.set('worldId', theme.id);
@@ -663,6 +666,7 @@ function fitProps(kind) {
 
 // defs: the cars people are driving, or nothing for the title screen's show race
 function setupRace(defs = []) {
+  sound.rush = 1; state.slow = 0;
   clearRacers();
   const L = track.length, M = defs.length ? mode : MODES.race;
   goal = M.time ? 0 : cup && defs.length ? Math.min(2, laps) : M.laps ?? laps;
@@ -817,10 +821,15 @@ function collide() {
   }
 }
 
+function sendStar(r, x, y, z) {
+  tmpV.set(x, y, z).project(r.eye.camera); if (tmpV.z > 1 || Math.abs(tmpV.x) > 1 || Math.abs(tmpV.y) > 1) return;
+  const b = split() ? r.ui.el.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  flyStar({ x: b.left + (tmpV.x * 0.5 + 0.5) * b.width, y: b.top + (0.5 - tmpV.y * 0.5) * b.height }, r.ui.star);
+}
 function addStars(r, n, x, y, z) {
   r.stars += n;
   if (mode.id !== 'pop') showScore(r, r.stars, n, 'STARS');
-  if (x !== undefined) fx.burst(x, y, z, n > 1 ? 34 : 12, n > 1 ? 9 : 6);
+  if (x !== undefined) { fx.burst(x, y, z, n > 1 ? 34 : 12, n > 1 ? 9 : 6); if (!paused) sendStar(r, x, y, z); }
 }
 function showScore(r, v, n, word) {
   const el = r.ui.star;
@@ -1061,7 +1070,8 @@ function checkLaps() {
       if (r.lap > r.lastLap && r.lap >= 2 && (goal === 0 || r.lap <= goal)) {
         const last_ = r.lap === goal;
         if (!mode.time) {
-          toast(last_ ? 'LAST LAP!' : `LAP ${r.lap}!`, r);
+          if (last_ && !split()) banner('LAST LAP!'); else toast(last_ ? 'LAST LAP!' : `LAP ${r.lap}!`, r);
+          if (last_) sound.rush = 1.16;
           sound.lap();
           sound.say(last_ ? 'Last lap! Go go go!' : `Lap ${r.lap}!`);
         }
@@ -1119,7 +1129,7 @@ function onPlayerFinish(r) {
 }
 
 function endRace() {
-  stopCrazy();
+  stopCrazy(); sound.rush = 1; if (!O.calm && !mode.time) state.slow = 0.9;
   state.mode = 'finish'; state.finishT = 0;
   sound.fanfare();
   world.crowd.setExcite(1);
@@ -1292,6 +1302,7 @@ function attractCam(dt) {
 }
 
 function countdownCam(dt, r) {
+  if (state.countT < 0) { introCam(dt, r); return; }
   const e = smoothstep(0, 1, clamp((state.countT - 0.2) / 3.4, 0, 1));
   const fx_ = Math.sin(r.heading), fz_ = Math.cos(r.heading), rx = -Math.cos(r.heading), rz = Math.sin(r.heading);
   const dist = (r.def.camDist || 9.8) * backOff();
@@ -1313,15 +1324,13 @@ function orbitCam(dt, r) {
 }
 
 // ---------------------------------------------------------------- showroom (vehicle picker) and podium
-const show = { scene: null, cam: null, slot: null, table: null, model: null, popT: 1, hopY: 0, hopV: 0, bulbs: null, podium: null, winners: [] };
+const show = { scene: null, cam: null, slot: null, table: null, model: null, popT: 1, hopY: 0, hopV: 0, bulbs: null, stage: null, winners: [] };
 function buildShowroom() {
   const s = new THREE.Scene();
   const atm = show.atm = atmosphere(THEMES[0]);
   atm.grade = { ...atm.grade, vig: 0.42 };
-  const stage = new THREE.Group(); s.add(stage); // outdoors, for the podium
   const room = buildWorkshop(); s.add(room); // the garage
   show.shelf = buildShelf(); show.shelf.position.set(4.78, 3.05, -10.45); room.add(show.shelf);
-  stage.add(makeSkyDome(300, atm));
   s.environment = makeEnvironment(renderer, atm, '#d9b98a');
   s.environmentIntensity = 0.85;
   s.add(new THREE.HemisphereLight('#ffffff', '#ffcf9a', 0.45));
@@ -1332,19 +1341,6 @@ function buildShowroom() {
   key.shadow.bias = -0.0005; key.shadow.normalBias = 0.03;
   s.add(key);
   const rim = new THREE.DirectionalLight('#cfe6ff', 1.3); rim.position.set(-7, 5, -9); s.add(rim);
-  const floorTex = TX.decal(512, 512, (g) => {
-    const grd = g.createRadialGradient(256, 256, 40, 256, 256, 256);
-    grd.addColorStop(0, '#ffd9ec'); grd.addColorStop(0.35, '#f7a8cf'); grd.addColorStop(1, '#8a6bd8');
-    g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 80; i++) {
-      const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 160;
-      TX.star(g, 256 + Math.cos(a) * r, 256 + Math.sin(a) * r, 7, 3);
-      g.fillStyle = ['#ffd23f', '#ff7ad9', '#3fb8ff', '#59d65a'][i % 4]; g.fill();
-    }
-  });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  stage.add(floor);
   const table = new THREE.Group();
   const tm = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.5, 0.45, 64), [
     new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 }),
@@ -1364,31 +1360,8 @@ function buildShowroom() {
     bulbs.setMatrixAt(i, o.matrix); bulbs.setColorAt(i, new THREE.Color('#fff'));
   }
   table.add(bulbs);
-  const bal = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshStandardMaterial({ roughness: 0.15 }), 12);
-  const bcols = ['#ff4b5c', '#ffd23f', '#3fb8ff', '#59d65a', '#ff7ad9', '#a066ff'];
-  const balls = [];
-  for (let i = 0; i < 12; i++) {
-    const a = -Math.PI * 0.95 + (i / 11) * Math.PI * 0.9;
-    balls.push({ x: Math.cos(a) * rnd(11, 16), y: rnd(2, 7), z: Math.sin(a) * rnd(9, 14) - 2, ph: rnd(0, 6) });
-    bal.setColorAt(i, new THREE.Color(bcols[i % bcols.length]));
-  }
-  stage.add(bal);
-  // podium for the winners
-  const podium = new THREE.Group();
-  const steps = [[0, 2.4, '#ffd23f', '1'], [-5.2, 1.6, '#d9e2ec', '2'], [5.2, 1.0, '#ff9a5a', '3']];
-  for (const [x, h, col, label] of steps) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(5, h, 5), new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.2 }));
-    m.position.set(x, h / 2, 0); m.castShadow = m.receiveShadow = true;
-    podium.add(m);
-    const tex = TX.decal(128, 128, (g) => TX.outlinedText(g, label, 64, 68, 96, '#ffffff', '#23204a', 12));
-    const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    lab.position.set(x, h / 2, 2.51);
-    podium.add(lab);
-  }
-  podium.visible = stage.visible = false;
-  s.add(podium);
   const cam_ = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 800);
-  Object.assign(show, { scene: s, cam: cam_, slot, table, bulbs, balloons: bal, balls, podium, stage, room, fx: makeFx(s) });
+  Object.assign(show, { scene: s, cam: cam_, slot, table, bulbs, room, fx: makeFx(s) });
 }
 
 function placeShowModel(def, animate = true) {
@@ -1434,12 +1407,7 @@ function updateShowDeco(dt) {
     show.bulbs.setColorAt(i, c);
   }
   show.bulbs.instanceColor.needsUpdate = true;
-  const o = new THREE.Object3D();
-  show.balls.forEach((b, i) => {
-    o.position.set(b.x, b.y + Math.sin(T + b.ph) * 0.5, b.z);
-    o.scale.set(0.9, 1.1, 0.9); o.updateMatrix(); show.balloons.setMatrixAt(i, o.matrix);
-  });
-  show.balloons.instanceMatrix.needsUpdate = true;
+  if (show.stage?.visible) show.stage.userData.anim(T);
   if (show.room.visible) { show.room.userData.anim(T); show.shelf.userData.anim(T); }
   show.fx.update(dt);
 }
@@ -1452,8 +1420,9 @@ function showPodium() {
   show.winners = [];
   if (show.model) show.slot.remove(show.model.root);
   show.model = null;
-  show.table.visible = show.room.visible = false; show.podium.visible = show.stage.visible = true;
-  const spots = [[0, 2.4], [-5.2, 1.6], [5.2, 1.0]];
+  if (!show.stage) show.scene.add(show.stage = buildStage()); // curtains and lights, made the first time somebody wins
+  show.table.visible = show.room.visible = false; show.stage.visible = true;
+  const spots = STEPS;
   top.forEach((r, i) => {
     const m = r.model;
     for (const c of r.cars) scene.remove(c.root);
@@ -1475,6 +1444,7 @@ function showPodium() {
   const aspect = innerWidth / innerHeight, fov = 40;
   const fitD = 9.2 / (Math.tan((fov * Math.PI) / 360) * aspect);
   const d = Math.max(17.5, fitD);
+  show.view = { d, y: 3.2 + d * 0.12, ly: aspect < 1 ? 3.4 : 2.4 };
   show.cam.position.set(0, 3.2 + d * 0.12, d);
   show.cam.fov = fov;
   show.cam.aspect = aspect;
@@ -1497,6 +1467,8 @@ function syncFinish() {
 
 function updatePodium(dt) {
   state.podT += dt;
+  // start close to the winner, then pull back to show everyone
+  const v = show.view, e = smoothstep(0.5, 2.3, state.podT); show.cam.position.set(Math.sin(T * 0.35) * 1.1 * e, lerp(4.4, v.y, e), lerp(Math.min(9.5, v.d * 0.55), v.d, e)); show.cam.lookAt(0, lerp(4.5, v.ly, e), 0);
   for (const w of show.winners) {
     w.v -= 30 * dt; w.hop = Math.max(0, w.hop + w.v * dt);
     if (w.hop === 0) {
@@ -1512,7 +1484,7 @@ function updatePodium(dt) {
     if (t.position.y < 0) { t.position.y = 0; if (u.v < -3) { sound.star(5); show.fx.confettiPop(0, 1.5, 5, 60); } u.v = u.v < -2 ? -u.v * 0.42 : 0; }
     t.rotation.y += dt * 1.1; if (Math.random() < dt * 9) show.fx.sparkle.spawn({ x: t.position.x + rnd(-1.4, 1.4), y: t.position.y + rnd(0.6, 3.2), z: t.position.z + 1.2, color: '#ffe9a0', glow: 2, s0: 0.5, s1: 0.1, life: 0.7 });
   }
-  if (Math.random() < dt * 2.5) show.fx.firework(rnd(-14, 14), rnd(9, 15), rnd(-12, -4));
+  if (Math.random() < dt * 2.5) show.fx.firework(rnd(-11, 11), rnd(7, 13), rnd(-6, -2));
   if (Math.random() < dt * 5) show.fx.confettiRain(0, 12, 0, 6, 18);
   updateShowDeco(dt);
 }
@@ -1653,6 +1625,8 @@ function bigText(text, cls = '') {
   el.className = cls; el.textContent = text;
   void el.offsetWidth; el.classList.add('anim');
 }
+// a chequered flag sweeping across
+function banner(text) { const el = $('banner'); el.className = ''; el.firstElementChild.textContent = text; void el.offsetWidth; el.className = 'go'; }
 function toast(text, r = null) {
   const el = (r && split() ? r.ui.msg : $('toast')).firstElementChild;
   el.className = ''; el.textContent = text; void el.offsetWidth; el.className = 'anim';
@@ -1665,6 +1639,7 @@ function buildLogo() {
   $('logoText').innerHTML = txt.split(' ').map((w) => `<span class="word">${[...w].map((ch) => { const k = i++; return `<span style="--c:${cols[k % cols.length]};--i:${k}">${ch}</span>`; }).join('')}</span>`).join(' ');
 }
 
+const CARDS = [['#8be04e', '#2fa84f'], ['#ffd84d', '#ff9a2e'], ['#ff9ad0', '#f0509a'], ['#7fe0ff', '#2f8df0'], ['#c9a4ff', '#7a4fe0'], ['#ffb36b', '#f0603a'], ['#6fe8c8', '#17a589'], ['#ff9aa8', '#e8344f'], ['#ffe27a', '#e8a21c'], ['#9ad4ff', '#4a6fe8'], ['#fff0c2', '#f2b84b'], ['#e0a4ff', '#b03fd8']].map(([a, b]) => `radial-gradient(circle at 50% 36%, ${a}, ${b})`);
 function buildWorldCards() {
   const box = $('worldCards');
   box.innerHTML = '';
@@ -1678,7 +1653,7 @@ function buildWorldCards() {
   });
   COURSES.forEach((c, i) => {
     const b = document.createElement('button');
-    b.innerHTML = `<canvas width="240" height="180"></canvas><span class="nm">${c.name}</span>`;
+    b.innerHTML = `<canvas width="240" height="180"></canvas><span class="nm">${c.name}</span>`; b.style.setProperty('--card', CARDS[i % CARDS.length]);
     b.addEventListener('click', () => pickCourse(i));
     $('courseCards').appendChild(b);
   });
@@ -1763,7 +1738,7 @@ function resetShowroom() {
   for (const w of show.winners) show.scene.remove(w.m.root);
   show.winners = [];
   if (show.trophy) { show.scene.remove(show.trophy); show.trophy.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); show.trophy = null; }
-  show.table.visible = show.room.visible = true; show.podium.visible = show.stage.visible = false;
+  show.table.visible = show.room.visible = true; if (show.stage) show.stage.visible = false;
   show.fx.clear();
 }
 
@@ -1807,8 +1782,8 @@ async function pickCup(i) {
 }
 async function playRound() {
   const r = cup.round; worldIdx = THEMES.findIndex((t) => t.id === r.world); courseIdx = COURSES.findIndex((c) => c.id === r.course);
-  await loadWorld(worldIdx); startRace();
-  toast(`${cup.def.emoji} RACE ${cup.i + 1} OF ${cup.rounds.length}`);
+  await wipeTo(async () => { await loadWorld(worldIdx); startRace(!paused); });
+  if (cup) toast(`${cup.def.emoji} RACE ${cup.i + 1} OF ${cup.rounds.length}`);
 }
 
 function goWorlds() {
@@ -1875,7 +1850,7 @@ function goDraw() {
   $('drawGo').hidden = $('drawWipe').hidden = !mine.line;
   sound.say(mine.line ? 'Here is your track! Draw a new one, or press go!' : 'Draw a track with your finger!');
 }
-async function raceDrawing() { courseIdx = COURSES.findIndex((c) => c.id === 'mine'); storage.set('course', 'mine'); await loadWorld(worldIdx); startRace(); }
+async function raceDrawing() { courseIdx = COURSES.findIndex((c) => c.id === 'mine'); storage.set('course', 'mine'); await wipeTo(async () => { await loadWorld(worldIdx); startRace(!paused); }); }
 
 async function pickCourse(i) {
   if (COURSES[i].id === 'mine') { goDraw(); return; }
@@ -1883,11 +1858,10 @@ async function pickCourse(i) {
   courseIdx = i; storage.set('course', COURSES[i].id);
   if (COURSES[i].id === 'surprise') surpriseSeed = Math.floor(Math.random() * 1e6);
   sound.say(COURSES[i].name + '!');
-  await loadWorld(worldIdx);
-  startRace();
+  await wipeTo(async () => { await loadWorld(worldIdx); startRace(!paused); });
 }
 
-function startRace() {
+function startRace(intro = false) {
   if (playerCount > 1 && picks[0] === picks[1]) picks[1] = (picks[1] + 1) % VEHICLES.length;
   if (playerCount > 1 && mode.solo) mode = MODES.race;
   const defs = playerCount > 1 ? picks.map((i) => VEHICLES[i]) : [VEHICLES[picks[0]]];
@@ -1901,7 +1875,7 @@ function startRace() {
   sound.setEngineKind(defs[0].horn);
   $('honk').textContent = defs[0].emoji; defs.forEach((d, k) => { halves[k].honk.textContent = d.emoji; });
   for (const h of halves) h.el.classList.remove('done');
-  state.mode = 'countdown'; state.countT = 0; state.lastCount = -1; state.waitT = 0; state.raceT = 0;
+  state.mode = 'countdown'; state.countT = intro ? -INTRO : 0; state.lastCount = -1; showIntro(intro); state.waitT = 0; state.raceT = 0;
   for (const e of eyes) { e.camera.fov = baseFov(); e.cam.orbit = 0; }
   showScreen(split() ? 'hud2' : 'hud');
   $('hud2').classList.toggle('tall', !sideBySide()); document.body.classList.toggle('two', split());
@@ -1914,8 +1888,29 @@ let disco = null;
 function endDisco() { if (disco) { disco.dispose(); disco = null; } }
 function startDisco() { if (!silly.party) endDisco(); else if (!disco) disco = new Disco(world); }
 
+// a quick look at the track before the lights, with its name. Any tap skips it.
+const INTRO = 3.6;
+function showIntro(on) {
+  const el = $('intro'), c = COURSES[courseIdx], t = THEMES[worldIdx]; el.classList.remove('on'); $('hud').classList.toggle('quiet', on); $('hud2').classList.toggle('quiet', on);
+  if (!on) return;
+  el.style.setProperty('--card', t.card); el.innerHTML = `<b>${t.emoji} ${t.name}</b><span>${cup ? `${cup.def.emoji} Race ${cup.i + 1} of ${cup.rounds.length}` : `${mode.emoji} ${c.id === 'home' ? mode.name : c.id === 'mine' ? 'My Track' : c.name.replace('!', '')}`}</span>`;
+  void el.offsetWidth; el.classList.add('on');
+}
+function skipIntro() { if (state.mode === 'countdown' && state.countT < 0) { state.countT = 0; showIntro(false); return true; } return false; }
+function introCam(dt, r) {
+  const k = clamp(1 + state.countT / INTRO, 0, 1), st = track.stunts.find((q) => q.kind === 'loop') || track.stunts[0], p = {}, q = {};
+  if (k < 0.56) { // past the best bit
+    const e = smoothstep(0, 1, k / 0.56), s = (st ? st.s : track.length * 0.45) - lerp(62, 20, e), side = lerp(-5, 9, e); track.pointAt(s, side, p); track.pointAt((st ? st.s : track.length * 0.45) + 4, 0, q);
+    const roof = track.inTunnel(track.wrapS(s), 4); setCam(p.x, p.y + (roof ? 3.2 : lerp(12, 5.5, e)), p.z, q.x, q.y + (st ? 7 : 1), q.z, dt);
+  } else { // and down to the start line
+    const e = smoothstep(0, 1, (k - 0.56) / 0.44), side = -Math.sign(r.lat || 1) * 3.2, fx_ = Math.sin(r.heading), fz_ = Math.cos(r.heading), rx = -fz_, rz = fx_, along = lerp(62, 7, e);
+    setCam(r.x + fx_ * along + rx * side * e, r.y + lerp(17, 1.9, e), r.z + fz_ * along + rz * side * e, r.x, r.y + 1.2, r.z, dt);
+  }
+  camera.fov = baseFov(); camera.updateProjectionMatrix(); cam.heading = r.heading; cam.y = r.y;
+}
+
 function updateCountdown(dt) {
-  state.countT += dt;
+  const was = state.countT; state.countT += dt; if (was < 0 && state.countT >= 0) showIntro(false);
   const steps = [[0.6, 'Ready?'], [1.5, '3'], [2.5, '2'], [3.5, '1'], [4.5, 'GO!']];
   let k = -1;
   for (let i = 0; i < steps.length; i++) if (state.countT >= steps[i][0]) k = i;
@@ -2001,6 +1996,7 @@ function bindInput() {
       if (w && w.hop === 0) { w.v = 9; sound.horn(hornOf(w.m.def), 0.7); }
       return;
     }
+    if (skipIntro()) return;
     if (state.mode !== 'race' && state.mode !== 'countdown') return;
     const [pn, v] = touchSteer(e); inputs[pn].touch.set(e.pointerId, v);
   });
@@ -2010,6 +2006,7 @@ function bindInput() {
 
   addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (k !== 'escape' && !e.repeat && skipIntro()) return;
     // two players: A and D with W and S for the first, arrow keys for the second
     const arrows = inputs[split() ? 1 : 0];
     if (k === 'arrowleft') arrows.keyL = true;
@@ -2073,9 +2070,9 @@ function bindInput() {
   $('cupsBtn').addEventListener('click', () => { sound.init(); sound.pop(); goCups(); });
   $('cupsBack').addEventListener('click', () => { sound.pop(); goWorlds(); });
   $('roundBtn').addEventListener('click', async () => { sound.pop(); if (!cup || cup.done) return; cup.next(); await playRound(); });
-  $('againBtn').addEventListener('click', async () => { sound.pop(); if (cup) { pickCup(cupIdx); return; } await loadWorld(worldIdx); startRace(); });
-  $('carsBtn').addEventListener('click', () => { sound.pop(); goSelect(); });
-  $('worldsBtn').addEventListener('click', () => { sound.pop(); const c = cup?.done; goSelect(); if (c) goCups(); else goWorlds(); });
+  $('againBtn').addEventListener('click', async () => { sound.pop(); if (cup) { pickCup(cupIdx); return; } await wipeTo(async () => { await loadWorld(worldIdx); startRace(); }); });
+  $('carsBtn').addEventListener('click', () => { sound.pop(); wipeTo(() => goSelect()); });
+  $('worldsBtn').addEventListener('click', () => { sound.pop(); wipeTo(() => { const c = cup?.done; goSelect(); if (c) goCups(); else goWorlds(); }); });
   document.querySelectorAll('.musicBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); setOption('music', O.music ? 0 : storage.get('lastMusic', 3)); sound.pop(); }));
   document.querySelectorAll('.sillyBtn').forEach((b) => b.addEventListener('click', () => { sound.init(); sound.pop(); openSilly(); }));
   $('sillyClose').addEventListener('click', () => { sound.pop(); closeSilly(); });
@@ -2085,7 +2082,7 @@ function bindInput() {
   $('options').addEventListener('click', (e) => { if (e.target === $('options')) closeOptions(); });
   $('camBtn').addEventListener('click', () => { const v = ['chase', 'far', 'bonnet', 'sky']; setOption('camera', v[(v.indexOf(O.camera) + 1) % v.length]); sound.pop(); });
   $('resumeBtn').addEventListener('click', () => { sound.pop(); setPitStop(false); });
-  $('restartBtn').addEventListener('click', async () => { sound.pop(); closeOverlays(); await loadWorld(worldIdx); startRace(); });
+  $('restartBtn').addEventListener('click', async () => { sound.pop(); closeOverlays(); await wipeTo(async () => { await loadWorld(worldIdx); startRace(); }); });
   $('quitBtn').addEventListener('click', () => { sound.pop(); closeOverlays(); goSelect(); });
 
   // hold the home button for a second to leave the race (toddler-proof)
@@ -2185,6 +2182,7 @@ function pollPad() {
     const hit = (k) => now[k] && !was[k];
     padWas[p.index] = now;
     if (state.mode === 'race' || state.mode === 'countdown') {
+      if (hit('a') && skipIntro()) continue;
       if (hit('s')) setPitStop(!pitStop);
       else if (pitStop) { if (hit('a')) setPitStop(false); } else { if (hit('a')) playerBoost(pn); if (hit('x')) playerHonk(pn); }
     } else if (state.mode === 'title') { if (hit('a') || hit('s')) $('playBtn').click(); }
@@ -2217,9 +2215,11 @@ function frame(now) {
   let dt = (now - last) / 1000; last = now;
   if (paused) return;
   dt = Math.min(dt, 1 / 20);
+  const real = dt;
+  if (state.slow > 0 && !pitStop) { state.slow -= dt; dt *= state.slow > 0.25 ? 0.28 : 0.28 + (0.25 - Math.max(0, state.slow)) * 2.8; } // savour the finish
   T += dt;
   // keep it smooth on slower tablets
-  ftAcc += dt; ftN++; ftT += dt;
+  ftAcc += real; ftN++; ftT += real;
   if (ftT > 4) {
     if (ftAcc / ftN > 0.027 && gfxPick === 'auto' && state.mode !== 'loading') {
       stepDown();
@@ -2303,7 +2303,7 @@ function update(dt) {
       }
       if (state.finishT < 3 && Math.random() < dt * 4) fx.confettiRain(r.x, r.y + 10, r.z, 12, 16);
     }
-    if (state.finishT > 3.2) showPodium();
+    if (state.finishT > 3.2 && !wiping()) wipeTo(() => { if (state.mode === 'finish') showPodium(); });
   }
 
   if (player && state.mode !== 'podium') {

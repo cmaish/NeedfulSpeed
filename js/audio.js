@@ -476,7 +476,7 @@ export class Sound {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     if (this.nextT < c.currentTime - 0.5) this.nextT = c.currentTime + 0.05;
-    const dt8 = 60 / this.tune.bpm / 2;
+    const dt8 = 60 / (this.tune.bpm * (this.rush || 1)) / 2;
     while (this.nextT < c.currentTime + 0.15) {
       this.playStep(this.step, this.nextT - c.currentTime);
       this.nextT += dt8;
