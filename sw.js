@@ -1,5 +1,5 @@
 // Offline support: precache the whole game, then serve cache-first.
-const VERSION = 'needful-speed-v18';
+const VERSION = 'needful-speed-v19';
 const ASSETS = [
   './',
   './index.html',

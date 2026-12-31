@@ -8,11 +8,7 @@ export const smoothstep = (a, b, v) => {
 };
 // Frame-rate independent exponential smoothing.
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
-export const wrapAngle = (a) => {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-};
+export const wrapAngle = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)); // into -PI..PI, with no loop to get stuck in
 export const dampAngle = (a, b, k, dt) => a + wrapAngle(b - a) * (1 - Math.exp(-k * dt));
 export const easeOutBack = (t) => {
   const c1 = 1.70158, c3 = c1 + 1;

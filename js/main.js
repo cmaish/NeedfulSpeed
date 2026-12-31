@@ -101,7 +101,7 @@ const courseTag = (c) => c.id + (c.id === 'surprise' ? surpriseSeed : c.id === '
 const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
 const coursePoints = (c, theme) => (c.loop ? loopPoints(c.loop) : c.shape ? shapePoints(c) : c.id === 'surprise' ? randomCourse(surpriseSeed) : (c.id === 'mine' && myPoints()) || theme.track);
 let loadedTheme = null, headlamp = null;
-let T = 0, last = performance.now(), paused = false;
+let T = 0, last = performance.now(), paused = false, hidden = false; // hidden: the page is in the background
 const tmpP = {}, proj = {}, rideP = {};
 const tmpV = new THREE.Vector3();
 
@@ -773,7 +773,7 @@ function updateRacers(dt) {
         } else r.dodge = undefined;
       }
     }
-    r.update(dt, ctl);
+    safely(() => r.update(dt, ctl));
   }
   collide();
   if (state.mode === 'race' || state.mode === 'finish') {
@@ -899,12 +899,13 @@ const propHooks = {
 const near = (r, d) => players.some((p) => Math.hypot(r.x - p.x, r.z - p.z) < d);
 
 function updateProps(dt) {
-  props.gifts.update(dt, T, racers, propHooks.gift);
-  props.blocks.update(dt, racers, propHooks.blocks);
-  props.balls.update(dt, racers, propHooks.ball);
-  props.gates.update(dt, T, mode.id === 'pop' && player ? players : racers, propHooks.pop);
-  props.wash.update(dt, T, racers, propHooks.wash);
-  props.stunts.update(dt, T); updateToys(dt);
+  const go = (what, ...a) => safely(() => what.update(dt, ...a));
+  go(props.gifts, T, racers, propHooks.gift);
+  go(props.blocks, racers, propHooks.blocks);
+  go(props.balls, racers, propHooks.ball);
+  go(props.gates, T, mode.id === 'pop' && player ? players : racers, propHooks.pop);
+  go(props.wash, T, racers, propHooks.wash);
+  go(props.stunts, T); safely(updateToys, dt);
   props.stars.lineUp = state.mode === 'countdown';
   props.stars.update(dt, T, players.map((p) => p.s));
 }
@@ -992,6 +993,11 @@ const toyHooks = {
     if (by?.isPlayer) { addStars(by, 3); toast(pickOne(PIE_WORDS), by); }
     if (r.isPlayer) { screenSplat(r); if (by !== r) { toast('SPLAT!', r); if (Math.random() < 0.6) sound.say(pickOne(['Custard!', 'Yucky yummy!', 'Splat!']), { pitch: 1.6 }); } }
   },
+  // nobody there: it lands on the road
+  plop(it) {
+    fx.burst(it.x, it.y, it.z, 30, 9, ['#ffd95a', '#fff3c0', '#ffffff'], 0.4, 0.8); fx.dust(it.x, it.y - 1, it.z, 6);
+    if (it.by?.isPlayer || players.some((p) => near(p, 40))) sound.splat();
+  },
   sweep(r, it) {
     for (const st of props.stars.collect(it.x, it.y + 1, it.z, it.s, 2.6)) { r.combo++; r.comboT = 1.4; sound.star(r.combo); addStars(r, st.v || 1, st.x, st.y, st.z); }
   },
@@ -1013,7 +1019,7 @@ function throwPie(r, to) {
   to ||= racers.filter((q) => q !== r && !q.ride && gap(q) < 95).sort((a, b) => (a.isPlayer ? 60 : 0) - (b.isPlayer ? 60 : 0) + gap(a) - gap(b))[0];
   r.model.kick(2); sound.whoosh();
   if (to) { props.toys.throwPie(r, to, r); return; }
-  const q = track.pointAt(r.s + 45, rnd(-4, 4), {}); props.toys.throwPie(r, { x: q.x, y: q.y - 1, z: q.z, isPlayer: true, none: true }, r);
+  const q = track.pointAt(r.s + 45, rnd(-4, 4), {}); props.toys.throwPie(r, { x: q.x, y: q.y - 1, z: q.z }, r);
 }
 // everyone trades places; players never lose out by much
 function swapAll() {
@@ -2104,8 +2110,7 @@ function bindInput() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { paused = true; sound.suspend(); }
-    else { paused = false; last = performance.now(); sound.resume(); if (state.mode === 'race' || state.mode === 'countdown') keepAwake(); }
+    if (document.hidden) { hidden = true; sound.suspend(); } else if (hidden) wakeUp();
   });
 
   let deferred = null;
@@ -2210,11 +2215,26 @@ function releaseWake() { try { wakeLock?.release(); } catch { /* ignore */ } wak
 
 // ---------------------------------------------------------------- main loop
 let ftAcc = 0, ftN = 0, ftT = 0;
+// If one part of the game trips over, the rest carries on: the camera must always follow and the picture must always move.
+const oops = [];
+function safely(fn, ...a) {
+  try { return fn(...a); } catch (e) {
+    const what = `${e?.message} ${String(e?.stack).split('\n')[1] || ''}`;
+    if (!oops.includes(what) && oops.length < 20) { oops.push(what); console.error(e); }
+  }
+}
+
+function wakeUp() {
+  hidden = false; last = performance.now(); sound.resume();
+  if (state.mode === 'race' || state.mode === 'countdown') keepAwake();
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000; last = now;
-  if (paused) return;
-  dt = Math.min(dt, 1 / 20);
+  if (hidden && !document.hidden) wakeUp(); // some browsers forget to say that the page is back
+  if (paused || hidden) return;
+  dt = clamp(dt, 0, 1 / 20);
   const real = dt;
   if (state.slow > 0 && !pitStop) { state.slow -= dt; dt *= state.slow > 0.25 ? 0.28 : 0.28 + (0.25 - Math.max(0, state.slow)) * 2.8; } // savour the finish
   T += dt;
@@ -2227,8 +2247,8 @@ function frame(now) {
     ftAcc = ftN = ftT = 0;
   }
   pollPad();
-  if (!pitStop) update(dt);
-  render();
+  if (!pitStop) safely(update, dt);
+  safely(render);
 }
 
 function render() {
@@ -2265,12 +2285,12 @@ function update(dt) {
   if (state.mode === 'loading') return;
 
   if (state.mode === 'countdown') updateCountdown(dt);
-  updateRacers(dt);
+  safely(updateRacers, dt);
   if (state.mode === 'race' || state.mode === 'finish') {
-    collectStars(dt);
-    checkLaps();
-    tickPower(dt);
-    tickClock(dt);
+    safely(collectStars, dt);
+    safely(checkLaps);
+    safely(tickPower, dt);
+    safely(tickClock, dt);
     for (const r of players) r.boostCD = Math.max(0, r.boostCD - dt);
     if (ghost && state.mode === 'race') while (ghost.rec.length / 4 <= state.raceT / STEP) record(player, ghost.rec);
     state.raceT += dt;
@@ -2281,7 +2301,7 @@ function update(dt) {
     }
     if (state.raceT > 3.5 && state.raceT - dt <= 3.5) world.startLights.set(0);
   }
-  updateProps(dt);
+  safely(updateProps, dt);
   if (disco) disco.update(T, (player || racers[0] || { s: 0 }).s, sound.tune?.bpm, 1 / dim);
   fx.update(dt, camera.position);
 
@@ -2396,8 +2416,8 @@ window.NS = {
   sim(seconds, step = 1 / 60, draw = true) { for (let t = 0; t < seconds; t += step) { T += step; update(step); } if (draw) render(); },
   setLaps(n) { laps = n; }, O, setOption, setTab, looks, dress,
   get world() { return world; }, get show() { return show; }, selectCar, get camera() { return camera; },
-  get renderer() { return renderer; }, get scene() { return scene; }, get post() { return post; }, get props() { return props; }, get crazy() { return show_; }, givePowerTo: givePower,
-  pause(v) { paused = v; }, render,
+  get renderer() { return renderer; }, get scene() { return scene; }, get post() { return post; }, get props() { return props; }, get crazy() { return show_; }, get oops() { return oops; }, givePowerTo: givePower,
+  pause(v) { paused = v; }, render, step(dt) { T += dt; update(dt); },
 };
 
 boot().catch((err) => {

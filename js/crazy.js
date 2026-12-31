@@ -55,7 +55,7 @@ export class Toys {
     if (this.mesh[k]) return this.mesh[k];
     const K = KINDS[k], m = new THREE.InstancedMesh(K.geo(), K.mat(), K.max); m.castShadow = k !== 'splat'; m.frustumCulled = false; m.count = 0; this.group.add(m); return (this.mesh[k] = m);
   }
-  clear() { this.items.length = 0; for (const m of Object.values(this.mesh)) { m.count = 0; m.visible = false; } for (const w of this.whirls) w.visible = false; }
+  clear() { this.items.length = 0; for (const m of Object.values(this.mesh)) { m.count = 0; m.visible = false; } this.whirls.forEach((w) => { w.visible = false; }); } // forEach skips a player who never had one
   floor(s, lat) { const q = this.track.pointAt(s, lat, this.p); q.y += this.track.rampHeight(this.track.wrapS(s)); return q; }
   add(it) { this.kind(it.kind); this.items.push(Object.assign({ t: 0, life: 12, size: 1, rot: rnd(0, TAU), roll: 0, pitch: 0, vy: 0, vx: 0, vz: 0 }, it)); return it; }
 
@@ -97,7 +97,7 @@ export class Toys {
         it.y = q.y + it.size + Math.abs(Math.sin(it.t * 3 + it.ph)) * 0.7; it.x = q.x; it.z = q.z; it.rot = q.ang + Math.PI; it.pitch += dt * 8.5 / it.big; it.roll = Math.sin(it.t * 2.2 + it.ph) * 0.14;
       } else if (it.mode === 'fly') {
         const e = Math.min(1, it.t / it.dur), a = it.from, b = it.to; it.x = lerp(a.x, b.x, e); it.z = lerp(a.z, b.z, e); it.y = lerp(a.y, b.y + 1.6, e) + Math.sin(e * Math.PI) * 4; it.rot += dt * 9; it.pitch = Math.sin(e * 5) * 0.5; it.size = 1.5;
-        if (e >= 1) { this.h.splat(it.to, it.by, it); it.life = 0; }
+        if (e >= 1) { it.life = 0; if (b.model) this.h.splat(b, it.by, it); else this.h.plop?.(it); } // used up first, whatever it hits
       } else if (it.mode === 'on') {
         const r = it.on, k = smoothstep(0, 0.15, it.t) * smoothstep(0, 0.6, it.life), top = (r.model.height || 2) * 0.93;
         o.matrix.makeScale(k * 1.1, k * (1 + Math.sin(it.t * 22) * 0.3 * Math.max(0, 1 - it.t * 1.6)), k * 1.1); o.matrix.setPosition(0, top, r.def.len * 0.02); o.matrix.premultiply(r.model.tilt.matrixWorld);
